@@ -409,6 +409,46 @@ class EngineTest {
     }
 
     @Test
+    fun printsEasyToRemoveSupportTops() {
+        val combo = "Anycubic Kobra 3 Combo 0.4 nozzle"
+        val lists = PresetLists.parse(NativeEngine.presetsJson(combo))
+        NativeEngine.setPrinter(combo)
+        NativeEngine.setWipeTower(true, floatArrayOf(190f, 215f, 45f, 10f, 5f, 20f))
+        // A T in slot 1 (PLA): its arms need supports, whose top layers go to slot 2 (PETG).
+        val tee = File(dir, "tee.stl").apply {
+            writeText("solid tee\n" + boxFacets(0.0, 0.0, 0.0, 10.0, 10.0, 20.0) + boxFacets(-15.0, 0.0, 20.0, 25.0, 10.0, 25.0) + "endsolid tee\n")
+        }
+        NativeEngine.addModel(tee.path, "tee")
+        val out = File(dir, "out").apply { mkdirs() }
+        fun slice(style: String): SliceResult {
+            val options = mapOf(
+                "support_material" to "1", "support_material_auto" to "1", "support_material_buildplate_only" to "1",
+                "support_material_style" to style,
+            ) + SupportInterface.overrides(slot = 2, layers = 3)
+            return SliceResult.parse(
+                NativeEngine.slice(
+                    combo, lists.defaultPrint, arrayOf("Anycubic PLA @Kobra 3", "Anycubic PETG @Kobra 3"),
+                    options.keys.toTypedArray(), options.values.toTypedArray(), out.path + "/", null,
+                )
+            )
+        }
+
+        val organic = slice("organic")
+        assertTrue(organic.error ?: "", organic.ok)
+        assertEquals(listOf(1, 2), organic.extrudersUsed)
+        val gcode = File(organic.path!!).readText()
+        // The model prints in slot 1 and only the support tops change to slot 2.
+        assertTrue(gcode.contains(Regex("^T1$", RegexOption.MULTILINE)))
+        assertTrue(gcode.contains("; support_material_interface_extruder = 2"))
+        assertTrue(gcode.contains("; support_material_contact_distance = 0"))
+
+        // With the model right on the tops, PrusaSlicer also takes grid supports with the prime tower.
+        val grid = slice("grid")
+        assertTrue(grid.error ?: "", grid.ok)
+        assertEquals(listOf(1, 2), grid.extrudersUsed)
+    }
+
+    @Test
     fun makesOverhangsPrintable() {
         // A T: its arms reach 15 mm out from the post at 20 mm.
         val tee = File(dir, "tee.stl").apply {

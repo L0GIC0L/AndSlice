@@ -90,6 +90,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.l0gic0l.andslice.PrinterViewModel
 import io.github.l0gic0l.andslice.SlicerViewModel
+import io.github.l0gic0l.andslice.SupportInterface
 import io.github.l0gic0l.andslice.engine.PaintMode
 import io.github.l0gic0l.andslice.engine.PlateObject
 import java.util.Locale
@@ -258,14 +259,12 @@ private fun SupportsSheet(vm: SlicerViewModel, onDismiss: () -> Unit) {
                 )
                 if (vm.multiMaterial) {
                     SupportSlotPicker(vm, "support_material_extruder", "Support filament", null)
-                    SupportSlotPicker(
-                        vm, "support_material_interface_extruder", "Interface filament",
-                        "The layers that touch the model. A filament that does not bond to the model's, such as " +
-                            "PETG under PLA, lets the supports come off cleanly.",
-                    )
-                    // PrusaSlicer's rule: with a prime tower, grid and snug supports cannot change filament.
+                    EasyRemoveTop(vm)
+                    // PrusaSlicer's rule: with a prime tower, grid and snug supports cannot change filament,
+                    // unless the model sits right on their top layers (as with soluble supports).
                     val ownSlot = SlicerViewModel.SUPPORT_SLOT_KEYS.any { (vm.value(it)?.toIntOrNull() ?: 0) != 0 }
-                    if (ownSlot && style != "organic" && vm.value("wipe_tower") == "1") {
+                    val touching = vm.value("support_material_contact_distance")?.toDoubleOrNull() == 0.0
+                    if (ownSlot && !touching && style != "organic" && vm.value("wipe_tower") == "1") {
                         Text(
                             "Grid and snug supports print in a slot of their own only without the prime tower. " +
                                 "Organic supports can.",
@@ -328,7 +327,69 @@ private fun OverhangsPrintableSetting(vm: SlicerViewModel) {
     }
 }
 
-/** Filament slot of the supports or their interface: "Any" prints with the filament loaded at each layer. */
+/**
+ * Easy-to-remove supports: their top layers in a filament that does not bond to the model's, such as PETG
+ * under PLA, with the model right on them (see [SupportInterface]).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EasyRemoveTop(vm: SlicerViewModel) {
+    val slot = vm.supportInterfaceSlot
+    val on = slot > 0
+    val layers = vm.value(SupportInterface.LAYERS)?.toIntOrNull() ?: SupportInterface.DEFAULT_LAYERS
+    ListItem(
+        headlineContent = { Text("Easy-to-remove top") },
+        supportingContent = {
+            Text(
+                "The top layers of the supports in another filament that does not stick to the model's, such as PETG " +
+                    "under PLA. They peel off cleanly and leave a smooth underside.",
+            )
+        },
+        trailingContent = { Switch(checked = on, onCheckedChange = null) },
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.toggleable(value = on, role = Role.Switch) { turnOn ->
+            if (turnOn) vm.setSupportInterface(SupportInterface.suggestedSlot(vm.slotTypes, vm.modelSlots), layers.coerceIn(2, 5))
+            else vm.clearSupportInterface()
+        }.testTag("easy-remove-top"),
+    )
+    if (!on) return
+    Text("Filament of the top layers", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 24.dp, top = 8.dp, bottom = 4.dp))
+    FlowRow(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        vm.filaments.indices.forEach { i ->
+            FilterChip(
+                selected = slot == i + 1,
+                onClick = { vm.setSupportInterface(i + 1, layers) },
+                label = { Text(shortFilamentName(vm.filaments[i]), maxLines = 1) },
+                leadingIcon = { SlotDot(vm.slotColors.getOrElse(i) { "#808080" }, i + 1, 18.dp) },
+            )
+        }
+    }
+    Text("Top layers", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 4.dp))
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+        SupportInterface.LAYER_CHOICES.forEachIndexed { i, n ->
+            SegmentedButton(
+                selected = layers == n,
+                onClick = { vm.setSupportInterface(slot, n) },
+                shape = SegmentedButtonDefaults.itemShape(i, SupportInterface.LAYER_CHOICES.size),
+            ) { Text("$n") }
+        }
+    }
+    val bonds = SupportInterface.bonds(vm.slotTypes, slot, vm.modelSlots)
+    Text(
+        if (bonds) {
+            "Slot $slot has the same material as the model, so the top layers would weld to it. Load another " +
+                "material there, such as PETG for a PLA model or PLA for a PETG one, and choose its profile."
+        } else {
+            "The model sits right on these layers, with no gap. As the model prints on the same layers, each " +
+                "top layer adds about one filament change; fewer layers print sooner."
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = if (bonds) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+    )
+}
+
+/** Filament slot of the supports: "Any" prints with the filament loaded at each layer. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SupportSlotPicker(vm: SlicerViewModel, key: String, title: String, description: String?) {

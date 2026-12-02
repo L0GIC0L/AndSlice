@@ -380,7 +380,8 @@ private fun EasyRemoveTop(vm: SlicerViewModel) {
             "Slot $slot has the same material as the model, so the top layers would weld to it. Load another " +
                 "material there, such as PETG for a PLA model or PLA for a PETG one, and choose its profile."
         } else {
-            "The model sits right on these layers, with no gap. Each support top adds two filament changes."
+            "The model sits right on these layers, with no gap. As the model prints on the same layers, each " +
+                "top layer adds about one filament change; fewer layers print sooner."
         },
         style = MaterialTheme.typography.bodySmall,
         color = if (bonds) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,

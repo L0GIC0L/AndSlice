@@ -166,9 +166,14 @@ API key is stored in the app's private storage.
 5. Slice. The preview opens in the **Filament** view; the prime tower can be dragged on the plate.
 
 Supports print with **Any** filament by default: the one loaded at each layer, so they add no filament
-changes. Under **Supports** a slot can be chosen for the supports and another for their interface layers,
-such as PETG under PLA, which does not bond and comes off cleanly. With the prime tower, PrusaSlicer allows
-that only for organic supports.
+changes. Under **Supports** a slot can be chosen for the supports, and **Easy-to-remove top** prints the top
+2 to 5 layers of the supports in another slot whose material does not bond to the model's, such as PETG under
+PLA or PLA under PETG. The model then sits right on those layers, with no gap, for a smooth underside, and the
+supports still peel off. It sets PrusaSlicer's support interface filament and layers, a top contact distance of
+0 with solid interface layers, as for soluble supports, and support layers in step with the model's, which
+PrusaSlicer needs to print such an interface with the prime tower in any support style. The sheet warns when
+the chosen slot holds the model's material. Without it, PrusaSlicer allows supports in a slot of their own
+with the prime tower only for organic supports.
 
 Every filament change is a plain `T0`-`T3`. The firmware cuts the filament, swaps it and purges into the
 chute, as with Anycubic Slicer Next, and the prime tower only takes the small purge that follows. Rinkhals

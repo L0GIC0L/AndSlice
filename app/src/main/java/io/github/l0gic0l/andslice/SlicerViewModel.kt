@@ -391,6 +391,36 @@ class SlicerViewModel(app: Application) : AndroidViewModel(app) {
         settingsChanged()
     }
 
+    // ------------------------------------------------------------------ easy-to-remove supports
+
+    /** Material type of each filament slot (PrusaSlicer's filament_type), such as PLA or PETG. */
+    val slotTypes: List<String>
+        get() = value("filament_type")?.let(ModelFiles::parseStrings).orEmpty()
+
+    /** 1-based slots the objects on the plate print with; slot 1 for an empty plate. */
+    val modelSlots: Set<Int>
+        get() = objects.flatMap { it.extruders }.map { it.coerceIn(1, extruderCount) }.toSet().ifEmpty { setOf(1) }
+
+    /** Slot of the supports' top layers, or 0 when they print with the rest of the supports. */
+    val supportInterfaceSlot: Int
+        get() = SupportInterface.slot(value(SupportInterface.EXTRUDER))
+
+    /** Prints the top [layers] layers of the supports in [slot], ready to peel off (see [SupportInterface]). */
+    fun setSupportInterface(slot: Int, layers: Int) {
+        var changed = overrides
+        for ((key, v) in SupportInterface.overrides(slot, layers)) {
+            changed = if (config[key] == v) changed - key else changed + (key to v)
+        }
+        overrides = changed
+        settingsChanged()
+    }
+
+    /** Back to the profile's support interface. */
+    fun clearSupportInterface() {
+        overrides = overrides - SupportInterface.KEYS.toSet()
+        settingsChanged()
+    }
+
     fun resetAllOverrides() {
         overrides = emptyMap()
         settingsChanged()
@@ -1489,7 +1519,7 @@ class SlicerViewModel(app: Application) : AndroidViewModel(app) {
             "support_material", "support_material_auto", "support_material_buildplate_only", "support_material_style",
             "fill_density", "brim_width",
             "make_overhang_printable", "make_overhang_printable_angle", "make_overhang_printable_hole_size",
-        ) + SUPPORT_SLOT_KEYS
+        ) + SUPPORT_SLOT_KEYS + SupportInterface.KEYS
         private const val KEY_PRINTER = "printer"
         private const val KEY_PRINT = "print"
         private const val KEY_FILAMENT = "filament"

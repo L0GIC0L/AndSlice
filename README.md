@@ -107,12 +107,12 @@ Android 12+ and light and dark themes.
 
 ## Download
 
-Every push builds APKs in GitHub Actions (**Actions → Build APK → AndSlice-apks**). Tags named `v*` also
-publish them on the **Releases** page.
+Get the APKs from the [latest release](../../releases/latest). Every push also makes test builds in GitHub Actions
+(**Actions → Build APK → AndSlice-apks**).
 
-- `AndSlice-<version>-arm64-v8a.apk` is for phones and tablets.
-- `AndSlice-<version>-x86_64.apk` is for emulators and x86 Chromebooks.
-- `AndSlice-<version>-universal.apk` runs on both.
+- `andslice-<version>-arm64-v8a.apk` is for phones and tablets.
+- `andslice-<version>-x86_64.apk` is for emulators and x86 Chromebooks.
+- `andslice-<version>-universal.apk` runs on both.
 
 Android 9 or newer with OpenGL ES 3.0 is required.
 
@@ -216,10 +216,20 @@ Repeat the two native steps with `x86_64` for emulator builds.
   `--calibration temperature_tower:6:8:0.4=M104 S220:8.2=M104 S215` places a test print with G-code at heights.
   `--check` prints the printability check, and `--fix 0=repair`, `--fix 0=orient` or `--fix 0=fit` applies a fix.
 
-### Release signing
+### Releasing
 
-Without signing secrets, CI signs release APKs with a throw-away debug key. Android then refuses to update
-over a build signed with a different key, so uninstall first. For updatable releases, add these repository
+Raise `versionCode` and `versionName` in `app/build.gradle.kts` and write what is new to
+`fastlane/metadata/android/en-US/changelogs/(versionCode).txt`. Once that is merged into `main`, the workflow Release
+tests, builds, signs and publishes it. Changes that leave the version alone release nothing. The secret `RELEASE_KEY`
+holds the signing key in Base64. Without it, or with another key than the latest release has, nothing is published.
+
+Version 0.1.0 was signed with a throwaway key that is lost, so it has to be uninstalled before a later release is
+installed.
+
+### Signing of test builds
+
+Releases do not use these secrets, only `RELEASE_KEY`. Without signing secrets, CI signs test APKs with a throw-away debug key. Android then refuses to update
+over a build signed with a different key, so uninstall first. For updatable test builds, add these repository
 secrets: `ANDSLICE_KEYSTORE_BASE64` (`base64 -w0 release.jks`), `ANDSLICE_KEYSTORE_PASSWORD`,
 `ANDSLICE_KEY_ALIAS` and `ANDSLICE_KEY_PASSWORD`.
 

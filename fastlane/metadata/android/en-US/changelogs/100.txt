@@ -1,0 +1,1 @@
+The first public version: slice models for the Anycubic Kobra 3 and about 260 other printers, paint colors and supports, and control the printer over Wi-Fi.

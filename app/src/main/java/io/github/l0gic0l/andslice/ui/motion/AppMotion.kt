@@ -27,6 +27,9 @@ object AnimationSpeed : MotionDurationScale {
     private var system by mutableFloatStateOf(1f)
     override val scaleFactor: Float get() = user * system
 
+    /** False in tests that run MainActivity: a recomposer of its own would take their frame clock away. Set it before the activity starts. */
+    var inWindow = true
+
     /** Reads the system's animator duration scale; it can change while the app is in the background. */
     fun refresh(context: Context) {
         system = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)

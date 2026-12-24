@@ -23,7 +23,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         AnimationSpeed.refresh(this)
         // The same recomposer setContent would make, except that animations run at the app's own speed.
-        val recomposer = window.decorView.createLifecycleAwareWindowRecomposer(AnimationSpeed, lifecycle)
+        val recomposer = if (AnimationSpeed.inWindow) window.decorView.createLifecycleAwareWindowRecomposer(AnimationSpeed, lifecycle) else null
         setContent(parent = recomposer) {
             AppLook(preferences.look) { AndSliceApp(viewModel, printerViewModel, preferences) }
         }

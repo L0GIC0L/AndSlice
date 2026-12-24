@@ -30,13 +30,17 @@ log() { echo "==> [$ABI] $*"; }
 done_already() { [ -f "$STAMPS/$1" ]; }
 mark_done() { touch "$STAMPS/$1"; }
 
-# fetch_url <name> <url> <sha256>: download + verify + unpack into $SRC_CACHE/<name>
+# download <url> <file>. A server that does not answer is given up after 20 seconds per try.
+download() { curl -fsSL --connect-timeout 20 --retry 3 --retry-delay 5 -o "$2" "$1"; }
+
+# fetch_url <name> <url> <sha256> [fallback url]: download + verify + unpack into $SRC_CACHE/<name>
 fetch_url() {
-    local name="$1" url="$2" sha="$3" file
+    local name="$1" url="$2" sha="$3" fallback="${4:-}" file
     file="$DOWNLOAD_DIR/$(basename "$url")"
     if [ -d "$SRC_CACHE/$name" ]; then return; fi
     if [ ! -f "$file" ]; then
-        curl -fsSL --retry 5 --retry-delay 5 -o "$file.part" "$url"
+        download "$url" "$file.part" || { [ -n "$fallback" ] && download "$fallback" "$file.part"; } \
+            || { echo "download failed: $url" >&2; exit 1; }
         mv "$file.part" "$file"
     fi
     echo "$sha  $file" | sha256sum -c --quiet - || { rm -f "$file"; echo "checksum mismatch: $url" >&2; exit 1; }
@@ -123,12 +127,15 @@ cmake_dep onetbb-2021.13.0 "$SRC_CACHE/onetbb-2021.13.0" \
     -DTBB_TEST=OFF -DTBB_EXAMPLES=OFF -DTBB_STRICT=OFF -DTBBMALLOC_PROXY_BUILD=OFF
 
 # ---------------------------------------------------------------- GMP + MPFR (for CGAL)
-fetch_url gmp-6.3.0 https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz \
-    a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898
+# ftpmirror.gnu.org sends each download to a nearby mirror. ftp.gnu.org alone is at times unreachable from CI.
+fetch_url gmp-6.3.0 https://ftpmirror.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz \
+    a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898 \
+    https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz
 autotools_dep gmp-6.3.0 "$SRC_CACHE/gmp-6.3.0" --enable-cxx
 
-fetch_url mpfr-4.2.1 https://ftp.gnu.org/gnu/mpfr/mpfr-4.2.1.tar.xz \
-    277807353a6726978996945af13e52829e3abd7a9a5b7fb2793894e18f1fcbb2
+fetch_url mpfr-4.2.1 https://ftpmirror.gnu.org/gnu/mpfr/mpfr-4.2.1.tar.xz \
+    277807353a6726978996945af13e52829e3abd7a9a5b7fb2793894e18f1fcbb2 \
+    https://ftp.gnu.org/gnu/mpfr/mpfr-4.2.1.tar.xz
 autotools_dep mpfr-4.2.1 "$SRC_CACHE/mpfr-4.2.1" --with-gmp="$PREFIX"
 
 # ---------------------------------------------------------------- header-only libraries

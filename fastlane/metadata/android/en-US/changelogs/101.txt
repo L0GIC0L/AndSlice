@@ -1,0 +1,3 @@
+Uninstall 0.1.0 before you install this version, because the key that signed 0.1.0 is lost. That deletes its data, so first save your plate as a project. Later versions install over this one.
+
+New look, and app settings with a search: colors from your wallpaper, AndSlice's own orange or many others, plus corners, contrast and motion.

@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.l0gic0l.andslice.ui.AndSliceApp
-import io.github.l0gic0l.andslice.ui.theme.AndSliceTheme
+import io.github.l0gic0l.andslice.ui.theme.AppLook
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -45,7 +45,7 @@ class LargeScreenTest {
         val prefs = compose.runOnUiThread { models[PreferencesViewModel::class.java].apply { sidePanel = PanelMode.Half } }
         compose.setContent {
             DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(900.dp, 800.dp))) {
-                AndSliceTheme { AndSliceApp(slicer, printer, prefs) }
+                AppLook(prefs.look) { AndSliceApp(slicer, printer, prefs) }
             }
         }
         waitForText("The plate is empty", timeoutMillis = 30_000)

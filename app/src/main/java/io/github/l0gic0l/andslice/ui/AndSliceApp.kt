@@ -1,13 +1,5 @@
 package io.github.l0gic0l.andslice.ui
 
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.background
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -18,6 +10,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,6 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,7 +31,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -51,8 +51,8 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Science
-import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewInAr
@@ -62,10 +62,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -92,10 +94,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -106,6 +112,9 @@ import io.github.l0gic0l.andslice.SlicerViewModel
 import io.github.l0gic0l.andslice.ViewMode
 import io.github.l0gic0l.andslice.engine.PresetType
 import io.github.l0gic0l.andslice.printers.SavedPrinter
+import io.github.l0gic0l.andslice.ui.expressive.Badge
+import io.github.l0gic0l.andslice.ui.expressive.ShapeBadge
+import io.github.l0gic0l.andslice.ui.motion.decorativeMotion
 import io.github.l0gic0l.andslice.ui.scene.OrbitCamera
 
 private enum class Screen { Slicer, Settings, Printer, AddPrinter, Preferences, Browser, PrinterWeb, Calibration }
@@ -251,8 +260,9 @@ fun AndSliceApp(vm: SlicerViewModel, printer: PrinterViewModel, prefs: Preferenc
                     }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    // The navigation bar below takes the system navigation bar's space.
-                    Box(Modifier.weight(1f).then(if (rail) Modifier else Modifier.consumeWindowInsets(WindowInsets.navigationBars))) {
+                    // The rail takes the space at the window's start, the navigation bar below the system navigation bar's.
+                    val taken = if (rail) WindowInsets.safeDrawing.only(WindowInsetsSides.Start) else WindowInsets.navigationBars
+                    Box(Modifier.weight(1f).consumeWindowInsets(taken)) {
                         when (screen) {
                             Screen.Settings -> {
                                 BackHandler { navigate(Destination.Plate) }
@@ -297,7 +307,10 @@ fun AndSliceApp(vm: SlicerViewModel, printer: PrinterViewModel, prefs: Preferenc
 
 @Composable
 private fun AppRail(current: Destination?, preferences: Boolean, onSelect: (Destination) -> Unit, onPreferences: () -> Unit) {
-    NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+    NavigationRail(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
+    ) {
         Spacer(Modifier.height(8.dp))
         Destination.entries.forEach { d ->
             NavigationRailItem(
@@ -379,7 +392,7 @@ private fun SlicerScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 title = {
                     Column {
-                        Text(if (preview) "Preview" else "Plate", style = MaterialTheme.typography.titleLarge)
+                        Text(if (preview) "Preview" else "Plate", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text(
                             (printer.active?.name ?: "Printer") + " · " + shortPresetName(vm.printer),
                             style = MaterialTheme.typography.labelMedium,
@@ -603,11 +616,7 @@ private fun EmptyPlate(modifier: Modifier, onImport: () -> Unit, onFind: () -> U
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(64.dp)) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.ViewInAr, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(32.dp))
-                }
-            }
+            ShapeBadge(Icons.Default.ViewInAr, Badge.COOKIE, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, size = 72.dp)
             Spacer(Modifier.height(16.dp))
             Text("The plate is empty", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(8.dp))
@@ -632,6 +641,7 @@ private fun EmptyPlate(modifier: Modifier, onImport: () -> Unit, onFind: () -> U
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SlicingDialog(vm: SlicerViewModel) {
     AlertDialog(
@@ -640,7 +650,11 @@ private fun SlicingDialog(vm: SlicerViewModel) {
         title = { Text("Slicing") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                LinearProgressIndicator(progress = { vm.sliceProgress / 100f }, modifier = Modifier.fillMaxWidth())
+                val moving = decorativeMotion()
+                LinearWavyProgressIndicator(
+                    progress = { vm.sliceProgress / 100f }, modifier = Modifier.fillMaxWidth(),
+                    amplitude = { if (moving && it in 0.05f..0.95f) 1f else 0f },
+                )
                 Text("${vm.sliceProgress}%  ${vm.sliceStatus}", style = MaterialTheme.typography.bodyMedium)
             }
         },

@@ -94,12 +94,17 @@ Android 12+ and light and dark themes.
   options, and a split view when a foldable is half open on a table. The 3D view frames the bed for the
   shape of the screen. The edge between the 3D view and the side panel can be dragged to resize the panel
   (a double tap resets it).
-- **Preferences:** light, dark or system theme, wallpaper colors, the side panel (half, narrow or off,
-  resizable or not), a perspective or orthographic camera, turn speed and inverted up/down turning, bed
-  grid, how the preview draws toolpaths (full shapes, simpler ones while the view moves, or always simpler),
-  anti-aliasing and resolution, asking before clearing the plate, keeping the plate between sessions,
-  whether the preview opens after slicing, keeping the screen on while watching the printer, the settings
-  mode the settings open in, print notifications, and clearing cached files
+- **App settings**, with a search:
+  - look: light, dark or pure black; colors from the wallpaper (Android 12 and later), AndSlice's own orange, ten
+    accents, or any hue of your own; four palettes, three levels of contrast and four corner sizes
+  - motion: springs that bounce or glide, their speed, and **Reduce motion**
+  - layout: the side panel (half, narrow or off, resizable or not) and the split at a foldable's hinge
+  - 3D view: a perspective or orthographic camera, turn speed and inverted up/down turning, bed grid, how the
+    preview draws toolpaths (full shapes, simpler ones while the view moves, or always simpler), anti-aliasing and
+    resolution
+  - plate and slicing: asking before clearing the plate, keeping the plate between sessions, whether the preview
+    opens after slicing, the mode the slicing settings open in, and clearing cached files
+  - printing: print notifications, the camera, and keeping the screen on while watching the printer
 - **Preview speed:** on big prints the layer and move sliders skip to their latest position instead of
   queueing every step (each one makes libvgcode go over all toolpath vertices), and while a finger turns
   or zooms the view, each toolpath segment is drawn as its side facing the camera, with a quarter of the
@@ -203,7 +208,8 @@ Repeat the two native steps with `x86_64` for emulator builds.
 - `scripts/build-deps.sh host && scripts/build-native.sh host andslice_cli` builds a desktop command-line
   harness around the same engine code the app uses:
   `build/native/host/andslice_cli --bundle app/src/main/assets/profiles/AnycubicKobra3.ini -o out/ model.stl`
-- `./gradlew testDebugUnitTest` runs the JVM tests, including the OctoPrint client against a fake server.
+- `./gradlew testDebugUnitTest` runs the JVM tests, including the OctoPrint client against a fake server, and
+  the screens that do without the native engine (app settings and printer).
 - `./gradlew connectedDebugAndroidTest` runs the on-device tests: a full Kobra 3 slice through the JNI
   bridge, filament painting with undo, saving and opening a project, Z anti-aliasing on a pyramid, an app
   launch test, and the plate screen

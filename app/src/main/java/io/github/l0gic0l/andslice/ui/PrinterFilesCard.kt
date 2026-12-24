@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
@@ -28,9 +27,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import io.github.l0gic0l.andslice.PrinterViewModel
 import io.github.l0gic0l.andslice.octoprint.PrintRecord
 import io.github.l0gic0l.andslice.octoprint.PrinterFile
+import io.github.l0gic0l.andslice.ui.expressive.ConnectedChoice
+import io.github.l0gic0l.andslice.ui.theme.corner
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -69,7 +67,7 @@ fun PrinterFilesCard(printer: PrinterViewModel) {
     val canPrint = printer.status?.let { !it.printing && !it.paused } ?: false
     val files = printer.files
 
-    OutlinedCard {
+    OutlinedCard(shape = corner(24.dp)) {
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
             Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.FolderOpen, null, tint = MaterialTheme.colorScheme.primary)
@@ -83,14 +81,9 @@ fun PrinterFilesCard(printer: PrinterViewModel) {
                 }
             }
             if (printer.history.isNotEmpty()) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    listOf("On the printer", "History").forEachIndexed { i, label ->
-                        SegmentedButton(
-                            selected = tab == i,
-                            onClick = { tab = i; expanded = false },
-                            shape = SegmentedButtonDefaults.itemShape(i, 2),
-                        ) { Text(label, maxLines = 1) }
-                    }
+                ConnectedChoice(listOf("On the printer", "History"), tab, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    tab = it
+                    expanded = false
                 }
             }
             val note: String? = when {
@@ -178,12 +171,12 @@ private fun FileRow(printer: PrinterViewModel, file: PrinterFile, canPrint: Bool
         },
         leadingContent = {
             Surface(
-                shape = RoundedCornerShape(8.dp),
+                shape = corner(8.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.size(48.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    RemoteImage(file.thumbnailUrl, printer.apiKey, Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))) {
+                    RemoteImage(file.thumbnailUrl, printer.apiKey, Modifier.size(48.dp).clip(corner(8.dp))) {
                         Icon(Icons.Default.Description, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

@@ -52,6 +52,8 @@ class AppLaunchTest {
         waitForText("The plate is empty")
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("App settings").performClick()
+        waitForText("Look")
+        compose.onNodeWithText("Look").performClick()
         waitForText("Theme")
     }
 }

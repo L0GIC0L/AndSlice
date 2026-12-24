@@ -38,9 +38,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -56,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.l0gic0l.andslice.PrinterViewModel
@@ -65,8 +63,9 @@ import io.github.l0gic0l.andslice.printers.CatalogModel
 import io.github.l0gic0l.andslice.printers.CatalogVendor
 import io.github.l0gic0l.andslice.printers.ProfileCatalog
 import io.github.l0gic0l.andslice.printers.SavedPrinter
-import kotlinx.coroutines.launch
+import io.github.l0gic0l.andslice.ui.expressive.ConnectedChoice
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 /**
  * Adds a printer, like PrusaSlicer's configuration wizard: a vendor model and nozzle from the
@@ -104,7 +103,8 @@ fun AddPrinterScreen(vm: SlicerViewModel, printers: PrinterViewModel, onClose: (
                             vendor != null -> vendor.name
                             custom -> "Custom printer"
                             else -> "Add printer"
-                        }
+                        },
+                        fontWeight = FontWeight.Bold,
                     )
                 },
             )
@@ -294,20 +294,9 @@ private fun CustomPrinterForm(vm: SlicerViewModel, printers: PrinterViewModel, o
             NOZZLES.forEach { n -> FilterChip(selected = n == nozzle, onClick = { nozzle = n }, label = { Text("$n mm") }) }
         }
         Text("Firmware", style = MaterialTheme.typography.titleSmall)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            FIRMWARES.forEachIndexed { i, (id, label) ->
-                SegmentedButton(
-                    selected = firmware == id,
-                    onClick = { firmware = id },
-                    shape = SegmentedButtonDefaults.itemShape(i, FIRMWARES.size),
-                ) { Text(label) }
-            }
-        }
+        ConnectedChoice(FIRMWARES.map { it.second }, FIRMWARES.indexOfFirst { it.first == firmware }) { firmware = FIRMWARES[it].first }
         Text("Extruder", style = MaterialTheme.typography.titleSmall)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            SegmentedButton(selected = !bowden, onClick = { bowden = false }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Direct drive") }
-            SegmentedButton(selected = bowden, onClick = { bowden = true }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Bowden") }
-        }
+        ConnectedChoice(listOf("Direct drive", "Bowden"), if (bowden) 1 else 0) { bowden = it == 1 }
         ConnectionFields(url, { url = it }, key, { key = it })
         Button(
             enabled = valid && !adding,

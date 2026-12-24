@@ -8,10 +8,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
+import io.github.l0gic0l.andslice.data.AccentColor
+import io.github.l0gic0l.andslice.data.LookStore
+import io.github.l0gic0l.andslice.data.ThemeMode
+import io.github.l0gic0l.andslice.data.UiPrefs
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
-
-enum class ThemeMode { System, Light, Dark }
 
 /** What the slicer shows beside the 3D view on tablets and unfolded foldables. */
 enum class PanelMode {
@@ -27,9 +29,24 @@ enum class PanelMode {
 class PreferencesViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    var theme by enum("theme", ThemeMode.System)
-    /** Colors from the wallpaper on Android 12 and later. */
-    var dynamicColor by bool("dynamic_color", true)
+    private val lookStore = LookStore(prefs)
+    /** Theme, colors, shapes and motion. */
+    var look by mutableStateOf(if (prefs.contains("look_theme")) lookStore.load() else earlierLook())
+        private set
+
+    fun changeLook(change: UiPrefs.() -> UiPrefs) {
+        look = look.change()
+        lookStore.save(look)
+    }
+
+    /** The two choices of version 0.1.0. Without wallpaper colors it had the app's own ones. */
+    private fun earlierLook(): UiPrefs {
+        val dynamic = prefs.getBoolean("dynamic_color", true)
+        return UiPrefs(
+            theme = ThemeMode.entries.firstOrNull { it.name.equals(prefs.getString("theme", null), ignoreCase = true) } ?: ThemeMode.SYSTEM,
+            dynamicColor = dynamic, accent = if (dynamic) UiPrefs().accent else AccentColor.ORANGE,
+        )
+    }
 
     var sidePanel by enum("side_panel", PanelMode.Half)
     /** The edge between the 3D view and the side panel can be dragged to resize the panel. */

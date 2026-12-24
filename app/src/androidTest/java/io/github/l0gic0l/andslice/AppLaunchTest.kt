@@ -9,6 +9,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.l0gic0l.andslice.ui.motion.AnimationSpeed
+import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,6 +54,17 @@ class AppLaunchTest {
         waitForText("The plate is empty")
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("App settings").performClick()
+        waitForText("Look")
+        compose.onNodeWithText("Look").performClick()
         waitForText("Theme")
+    }
+
+    companion object {
+        /** The activity's own recomposer would take the frame clock out of the rule's hands. */
+        @BeforeClass
+        @JvmStatic
+        fun leaveTheClockToTheRule() {
+            AnimationSpeed.inWindow = false
+        }
     }
 }

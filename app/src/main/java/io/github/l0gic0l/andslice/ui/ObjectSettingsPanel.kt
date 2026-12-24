@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -53,6 +52,7 @@ import io.github.l0gic0l.andslice.engine.HeightRange
 import io.github.l0gic0l.andslice.engine.OptionDef
 import io.github.l0gic0l.andslice.engine.OptionDefs
 import io.github.l0gic0l.andslice.engine.PlateObject
+import io.github.l0gic0l.andslice.ui.theme.corner
 
 /** Settings people most often change for one object, offered first. */
 private val COMMON_OPTIONS = listOf(
@@ -128,7 +128,7 @@ fun ObjectSettingsPanel(vm: SlicerViewModel, obj: PlateObject, modifier: Modifie
         SectionTitle("Height ranges", "Add range") { addingRange = true }
         if (settings.ranges.isEmpty()) Note("Other settings between two heights, such as finer layers for a detailed top.")
         settings.ranges.forEach { range ->
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+            Surface(shape = corner(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { editingRange = range }) { Text("${fmt(range.min)} – ${fmt(range.max)} mm") }

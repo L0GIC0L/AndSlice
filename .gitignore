@@ -38,3 +38,6 @@ google-services.json
 /build/
 /third_party/
 /app/src/main/jniLibs/
+
+# Pictures the screen tests take with -Proborazzi.test.record=true
+app/src/test/screenshots/

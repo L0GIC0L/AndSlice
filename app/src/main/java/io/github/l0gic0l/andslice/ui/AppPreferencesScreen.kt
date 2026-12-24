@@ -1,96 +1,64 @@
 package io.github.l0gic0l.andslice.ui
 
-import kotlin.math.roundToInt
-import java.util.Locale
-import java.io.File
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
-import io.github.l0gic0l.andslice.ui.scene.SceneView
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.LaunchedEffect
-import android.content.Context
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.CropFree
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Grid4x4
+import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.HorizontalSplit
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VerticalSplit
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
-import io.github.l0gic0l.andslice.BuildConfig
 import io.github.l0gic0l.andslice.PanelMode
 import io.github.l0gic0l.andslice.PreferencesViewModel
-import io.github.l0gic0l.andslice.ThemeMode
-
-/** One row of a preferences group: a switch, or a choice between a few values. */
-private sealed interface PrefRow {
-    data class Toggle(
-        val title: String,
-        val summary: String?,
-        val checked: Boolean,
-        val enabled: Boolean = true,
-        val onChange: (Boolean) -> Unit,
-    ) : PrefRow
-
-    data class Segments(
-        val title: String,
-        val summary: String?,
-        val options: List<String>,
-        val selected: Int,
-        val onSelect: (Int) -> Unit,
-    ) : PrefRow
-
-    data class Action(val title: String, val summary: String?, val onClick: () -> Unit) : PrefRow
-}
+import io.github.l0gic0l.andslice.ui.scene.SceneView
+import io.github.l0gic0l.andslice.ui.settings.SettingPage
+import io.github.l0gic0l.andslice.ui.settings.SettingsScreen
+import io.github.l0gic0l.andslice.ui.settings.settingGroup
+import java.io.File
+import java.util.Locale
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** How the app looks and behaves, as opposed to the slicing settings. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppPreferencesScreen(prefs: PreferencesViewModel, onBack: (() -> Unit)?) {
     var showAbout by remember { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
-    val dynamicColorAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     // Turning print notifications on asks Android for them; once refused, its settings page is the way.
     val openNotificationSettings = {
         context.startActivity(
@@ -109,123 +77,105 @@ fun AppPreferencesScreen(prefs: PreferencesViewModel, onBack: (() -> Unit)?) {
     var cacheVersion by remember { mutableIntStateOf(0) }
     LaunchedEffect(cacheVersion) { cacheBytes = withContext(Dispatchers.IO) { cachedFiles(context).sumOf { it.totalSize() } } }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                },
-                title = { Text("App settings") },
-            )
-        },
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxWidth(), contentPadding = PaddingValues(bottom = 32.dp)) {
-                group(
-                    "Appearance",
-                    PrefRow.Segments(
-                        "Theme", null, listOf("System", "Light", "Dark"), prefs.theme.ordinal,
-                    ) { prefs.theme = ThemeMode.entries[it] },
-                    PrefRow.Toggle(
-                        "Wallpaper colors",
-                        if (dynamicColorAvailable) "Material You colors from your wallpaper" else "Needs Android 12 or later",
-                        prefs.dynamicColor && dynamicColorAvailable,
-                        enabled = dynamicColorAvailable,
-                    ) { prefs.dynamicColor = it },
-                )
-                group(
-                    "Layout",
-                    PrefRow.Segments(
+    val pages = listOf(
+        SettingPage(
+            "layout", "Layout", "The side panel and foldables", Icons.Rounded.VerticalSplit, 158f,
+            groups = listOf(
+                settingGroup {
+                    pick(
                         "Side panel on large screens",
                         when (prefs.sidePanel) {
                             PanelMode.Half -> "Half of the screen: the plate and all slicing settings beside the 3D view"
                             PanelMode.Narrow -> "The same panel 400 dp wide, on screens 840 dp and wider"
                             PanelMode.Off -> "Profiles in a bar under the plate, as on phones"
                         },
-                        listOf("Half", "Narrow", "Off"), prefs.sidePanel.ordinal,
-                    ) { prefs.sidePanel = PanelMode.entries[it] },
-                    PrefRow.Toggle(
+                        Icons.Rounded.VerticalSplit, listOf("Half", "Narrow", "Off"), prefs.sidePanel.ordinal,
+                    ) { prefs.sidePanel = PanelMode.entries[it] }
+                    toggle(
                         "Resizable side panel",
                         if (prefs.sidePanelWidth > 0f) "Dragged to ${prefs.sidePanelWidth.roundToInt()} dp. Double tap the edge to reset it"
                         else "Drag the edge between the 3D view and the panel; double tap it to reset",
-                        prefs.resizableSidePanel,
-                        enabled = prefs.sidePanel != PanelMode.Off,
-                    ) { prefs.resizableSidePanel = it },
-                    PrefRow.Toggle(
-                        "Split at the hinge",
-                        "On a half-open foldable, the plate above the hinge and the controls below",
-                        prefs.splitWhenFolded,
-                    ) { prefs.splitWhenFolded = it },
-                )
-                group(
-                    "3D view",
-                    PrefRow.Segments(
-                        "Camera",
+                        Icons.Rounded.SwapHoriz, prefs.resizableSidePanel, enabled = prefs.sidePanel != PanelMode.Off,
+                    ) { prefs.resizableSidePanel = it }
+                    toggle(
+                        "Split at the hinge", "On a half-open foldable, the plate above the hinge and the controls below",
+                        Icons.Rounded.HorizontalSplit, prefs.splitWhenFolded,
+                    ) { prefs.splitWhenFolded = it }
+                },
+            ),
+        ),
+        SettingPage(
+            "view", "3D view", "Camera, bed grid and drawing speed", Icons.Rounded.ViewInAr, 225f,
+            groups = listOf(
+                settingGroup("Camera") {
+                    pick(
+                        "Projection",
                         if (prefs.orthographic) "Parallel lines stay parallel, as in a technical drawing" else "Far things look smaller, as to the eye",
-                        listOf("Perspective", "Orthographic"), if (prefs.orthographic) 1 else 0,
-                    ) { prefs.orthographic = it == 1 },
-                    PrefRow.Segments(
+                        Icons.Rounded.CropFree, listOf("Perspective", "Orthographic"), if (prefs.orthographic) 1 else 0,
+                    ) { prefs.orthographic = it == 1 }
+                    pick(
                         "Turn speed", "How far a drag turns the view",
-                        listOf("Slow", "Normal", "Fast"), turnSpeeds.indexOf(prefs.turnSpeed).let { if (it < 0) 1 else it },
-                    ) { prefs.turnSpeed = turnSpeeds[it] },
-                    PrefRow.Toggle(
-                        "Invert up and down", "Dragging up turns the view to look from above",
-                        prefs.invertVertical,
-                    ) { prefs.invertVertical = it },
-                    PrefRow.Toggle("Bed grid", null, prefs.showGrid) { prefs.showGrid = it },
-                )
-                group(
-                    "Performance",
-                    PrefRow.Segments(
+                        Icons.Rounded.Speed, listOf("Slow", "Normal", "Fast"), turnSpeeds.indexOf(prefs.turnSpeed).let { if (it < 0) 1 else it },
+                    ) { prefs.turnSpeed = turnSpeeds[it] }
+                    toggle("Invert up and down", "Dragging up turns the view to look from above", Icons.Rounded.SwapVert, prefs.invertVertical) { prefs.invertVertical = it }
+                    toggle("Bed grid", null, Icons.Rounded.Grid4x4, prefs.showGrid) { prefs.showGrid = it }
+                },
+                settingGroup("Performance") {
+                    pick(
                         "Toolpaths in the preview",
                         when (prefs.toolpathDetail) {
                             SceneView.DETAIL_FULL -> "Always their full shape. Slow to turn on big prints"
                             SceneView.DETAIL_SIMPLE -> "Always only their side facing you: a quarter of the GPU work"
                             else -> "Only their side facing you while you turn or zoom, full shapes when you let go"
                         },
-                        listOf("Detailed", "While moving", "Simple"), prefs.toolpathDetail.coerceIn(0, 2),
-                    ) { prefs.toolpathDetail = it },
-                    PrefRow.Segments(
+                        Icons.Rounded.Layers, listOf("Detailed", "While moving", "Simple"), prefs.toolpathDetail.coerceIn(0, 2),
+                    ) { prefs.toolpathDetail = it }
+                    pick(
                         "Anti-aliasing", "Smoother edges, for more GPU work on every pixel",
-                        listOf("Off", "2×", "4×"), samples.indexOf(prefs.antialiasing).coerceAtLeast(0),
-                    ) { prefs.antialiasing = samples[it] },
-                    PrefRow.Segments(
+                        Icons.Rounded.BlurOn, listOf("Off", "2×", "4×"), samples.indexOf(prefs.antialiasing).coerceAtLeast(0),
+                    ) { prefs.antialiasing = samples[it] }
+                    pick(
                         "Resolution", "Lower draws fewer pixels and saves battery; it does not help with many toolpaths",
-                        listOf("100%", "75%", "50%"), scales.indexOf(prefs.renderScale).coerceAtLeast(0),
-                    ) { prefs.renderScale = scales[it] },
-                )
-                group(
-                    "Plate",
-                    PrefRow.Toggle(
-                        "Ask before clearing the plate", null, prefs.confirmClearPlate,
-                    ) { prefs.confirmClearPlate = it },
-                    PrefRow.Toggle(
-                        "Keep the plate between sessions", "The plate comes back when the app starts again",
-                        prefs.autosavePlate,
-                    ) { prefs.autosavePlate = it },
-                )
-                group(
-                    "Behavior",
-                    PrefRow.Toggle(
-                        "Open the preview after slicing",
-                        "Otherwise stay on the plate",
-                        prefs.openPreviewAfterSlicing,
-                    ) { prefs.openPreviewAfterSlicing = it },
-                    PrefRow.Toggle(
-                        "Keep the screen on",
-                        "While the printer screen is open, e.g. to watch the camera",
-                        prefs.keepScreenOn,
-                    ) { prefs.keepScreenOn = it },
-                    PrefRow.Segments(
-                        "Settings open in", null, listOf("Simple", "Advanced", "Expert"), prefs.settingsMode,
-                    ) { prefs.settingsMode = it },
-                )
-                group(
-                    "Printing",
-                    PrefRow.Toggle(
-                        "Print notifications",
-                        "Progress, time left and pause while printing, and an alert when the print ends",
-                        prefs.printNotifications,
+                        Icons.Rounded.HighQuality, listOf("100%", "75%", "50%"), scales.indexOf(prefs.renderScale).coerceAtLeast(0),
+                    ) { prefs.renderScale = scales[it] }
+                },
+            ),
+        ),
+        SettingPage(
+            "plate", "Plate and slicing", "What is kept, asked and opened", Icons.Rounded.Tune, 292f,
+            groups = listOf(
+                settingGroup("Plate") {
+                    toggle("Ask before clearing the plate", null, Icons.Rounded.DeleteSweep, prefs.confirmClearPlate) { prefs.confirmClearPlate = it }
+                    toggle("Keep the plate between sessions", "The plate comes back when the app starts again", Icons.Rounded.Save, prefs.autosavePlate) { prefs.autosavePlate = it }
+                },
+                settingGroup("Slicing") {
+                    toggle("Open the preview after slicing", "Otherwise stay on the plate", Icons.Rounded.Layers, prefs.openPreviewAfterSlicing) { prefs.openPreviewAfterSlicing = it }
+                    pick(
+                        "Slicing settings open in", "How many of PrusaSlicer's options are shown at first",
+                        Icons.Rounded.Tune, listOf("Simple", "Advanced", "Expert"), prefs.settingsMode,
+                    ) { prefs.settingsMode = it }
+                },
+                settingGroup("Storage") {
+                    action(
+                        "Clear cached files",
+                        cacheBytes?.let { "${formatBytes(it)} of imported model copies, camera snapshots and web pages" } ?: "Counting…",
+                        Icons.Rounded.CleaningServices,
+                    ) {
+                        scope.launch {
+                            withContext(Dispatchers.IO) { cachedFiles(context).forEach { it.deleteRecursively() } }
+                            cacheVersion++
+                        }
+                    }
+                },
+            ),
+        ),
+        SettingPage(
+            "printing", "Printing", "Notifications, the camera and the screen", Icons.Rounded.Print, 338f,
+            groups = listOf(
+                settingGroup("Notifications") {
+                    toggle(
+                        "Print notifications", "Progress, time left and pause while printing, and an alert when the print ends",
+                        Icons.Rounded.Notifications, prefs.printNotifications,
                     ) { on ->
                         prefs.printNotifications = on
                         if (on && !NotificationManagerCompat.from(context).areNotificationsEnabled()) {
@@ -236,42 +186,28 @@ fun AppPreferencesScreen(prefs: PreferencesViewModel, onBack: (() -> Unit)?) {
                                 openNotificationSettings()
                             }
                         }
-                    },
-                    PrefRow.Segments(
-                        "Camera on the printer screen",
+                    }
+                    toggle(
+                        "Camera in the notification", "A snapshot from the printer's camera, once a minute",
+                        Icons.Rounded.PhotoCamera, prefs.notificationSnapshots, enabled = prefs.printNotifications,
+                    ) { prefs.notificationSnapshots = it }
+                },
+                settingGroup("Printer screen") {
+                    pick(
+                        "Camera",
                         when (prefs.cameraMode) {
                             CameraMode.SNAPSHOTS -> "A picture every 2 seconds: a small part of the data of live video"
                             CameraMode.OFF -> "Shown only when you tap it"
                             else -> "Live video. A printer camera can use several GB an hour on Wi-Fi"
                         },
-                        listOf("Live", "Pictures", "Off"), prefs.cameraMode.coerceIn(0, 2),
-                    ) { prefs.cameraMode = it },
-                    PrefRow.Toggle(
-                        "Camera in the notification",
-                        "A snapshot from the printer's camera, once a minute",
-                        prefs.notificationSnapshots,
-                        enabled = prefs.printNotifications,
-                    ) { prefs.notificationSnapshots = it },
-                )
-                group(
-                    "Storage",
-                    PrefRow.Action(
-                        "Clear cached files",
-                        cacheBytes?.let { "${formatBytes(it)} of imported model copies, camera snapshots and web pages" } ?: "Counting…",
-                    ) {
-                        scope.launch {
-                            withContext(Dispatchers.IO) { cachedFiles(context).forEach { it.deleteRecursively() } }
-                            cacheVersion++
-                        }
-                    },
-                )
-                group(
-                    "About",
-                    PrefRow.Action("AndSlice ${BuildConfig.VERSION_NAME}", "PrusaSlicer 2.9.6 engine · licenses") { showAbout = true },
-                )
-            }
-        }
-    }
+                        Icons.Rounded.Videocam, listOf("Live", "Pictures", "Off"), prefs.cameraMode.coerceIn(0, 2),
+                    ) { prefs.cameraMode = it }
+                    toggle("Keep the screen on", "While the printer screen is open, e.g. to watch the camera", Icons.Rounded.LightMode, prefs.keepScreenOn) { prefs.keepScreenOn = it }
+                },
+            ),
+        ),
+    )
+    SettingsScreen(prefs.look, prefs::changeLook, open, { open = it }, onAbout = { showAbout = true }, more = pages, onBack = onBack)
 
     if (showAbout) AboutDialog(onDismiss = { showAbout = false })
 }
@@ -286,55 +222,4 @@ private fun formatBytes(bytes: Long): String = when {
     bytes >= 1L shl 30 -> String.format(Locale.US, "%.1f GB", bytes / (1L shl 30).toDouble())
     bytes >= 1L shl 20 -> String.format(Locale.US, "%.1f MB", bytes / (1L shl 20).toDouble())
     else -> "${bytes / 1024} KB"
-}
-
-private fun LazyListScope.group(title: String, vararg rows: PrefRow) {
-    item(key = "header-$title") { SectionHeader(title) }
-    rows.forEachIndexed { i, row ->
-        item(key = "$title-$i") { PrefRowItem(row, groupShape(i, rows.size)) }
-    }
-}
-
-@Composable
-private fun PrefRowItem(row: PrefRow, shape: Shape) {
-    val block = Modifier
-        .padding(horizontal = 16.dp)
-        .padding(bottom = 2.dp)
-        .clip(shape)
-        .background(MaterialTheme.colorScheme.surfaceContainer)
-    val colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-    when (row) {
-        is PrefRow.Toggle -> ListItem(
-            headlineContent = { Text(row.title) },
-            supportingContent = row.summary?.let { { Text(it) } },
-            trailingContent = { Switch(checked = row.checked, onCheckedChange = null, enabled = row.enabled) },
-            colors = colors,
-            modifier = block.toggleable(row.checked, enabled = row.enabled, role = Role.Switch, onValueChange = row.onChange),
-        )
-        is PrefRow.Segments -> ListItem(
-            headlineContent = { Text(row.title) },
-            supportingContent = {
-                Column {
-                    row.summary?.let { Text(it) }
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                        row.options.forEachIndexed { i, option ->
-                            SegmentedButton(
-                                selected = i == row.selected,
-                                onClick = { if (i != row.selected) row.onSelect(i) },
-                                shape = SegmentedButtonDefaults.itemShape(i, row.options.size),
-                            ) { Text(option, maxLines = 1) }
-                        }
-                    }
-                }
-            },
-            colors = colors,
-            modifier = block,
-        )
-        is PrefRow.Action -> ListItem(
-            headlineContent = { Text(row.title) },
-            supportingContent = row.summary?.let { { Text(it) } },
-            colors = colors,
-            modifier = block.clickable(onClick = row.onClick),
-        )
-    }
 }

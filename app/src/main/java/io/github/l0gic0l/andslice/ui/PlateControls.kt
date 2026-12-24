@@ -1,13 +1,11 @@
 package io.github.l0gic0l.andslice.ui
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Print
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,40 +13,42 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallSplit
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.BorderOuter
+import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Brush
-import androidx.compose.material.icons.filled.OpenWith
-import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.FlipToBack
+import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Park
-import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.Flip
-import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Grain
+import androidx.compose.material.icons.filled.OpenWith
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Park
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.FilterChip
@@ -63,13 +63,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -93,6 +89,8 @@ import io.github.l0gic0l.andslice.SlicerViewModel
 import io.github.l0gic0l.andslice.SupportInterface
 import io.github.l0gic0l.andslice.engine.PaintMode
 import io.github.l0gic0l.andslice.engine.PlateObject
+import io.github.l0gic0l.andslice.ui.expressive.ConnectedChoice
+import io.github.l0gic0l.andslice.ui.theme.corner
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -242,14 +240,8 @@ private fun SupportsSheet(vm: SlicerViewModel, onDismiss: () -> Unit) {
             if (selected != "off") {
                 val style = vm.value("support_material_style") ?: "grid"
                 Text("Style", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 24.dp, top = 16.dp, bottom = 8.dp))
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-                    SUPPORT_STYLES.forEachIndexed { i, s ->
-                        SegmentedButton(
-                            selected = style == s.value,
-                            onClick = { vm.setOverride("support_material_style", s.value) },
-                            shape = SegmentedButtonDefaults.itemShape(i, SUPPORT_STYLES.size),
-                        ) { Text(s.label, maxLines = 1) }
-                    }
+                ConnectedChoice(SUPPORT_STYLES.map { it.label }, SUPPORT_STYLES.indexOfFirst { it.value == style }, Modifier.padding(horizontal = 24.dp)) {
+                    vm.setOverride("support_material_style", SUPPORT_STYLES[it].value)
                 }
                 Text(
                     SUPPORT_STYLES.firstOrNull { it.value == style }?.description.orEmpty(),
@@ -365,14 +357,9 @@ private fun EasyRemoveTop(vm: SlicerViewModel) {
         }
     }
     Text("Top layers", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 4.dp))
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-        SupportInterface.LAYER_CHOICES.forEachIndexed { i, n ->
-            SegmentedButton(
-                selected = layers == n,
-                onClick = { vm.setSupportInterface(slot, n) },
-                shape = SegmentedButtonDefaults.itemShape(i, SupportInterface.LAYER_CHOICES.size),
-            ) { Text("$n") }
-        }
+    val counts = SupportInterface.LAYER_CHOICES
+    ConnectedChoice(counts.map { "$it" }, counts.indexOf(layers), Modifier.padding(horizontal = 24.dp), perRow = counts.size) {
+        vm.setSupportInterface(slot, counts[it])
     }
     val bonds = SupportInterface.bonds(vm.slotTypes, slot, vm.modelSlots)
     Text(
@@ -524,7 +511,7 @@ fun ObjectToolbar(vm: SlicerViewModel, obj: PlateObject, modifier: Modifier = Mo
     var paintMenu by remember { mutableStateOf(false) }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = corner(16.dp),
             color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         ) {
@@ -542,7 +529,7 @@ fun ObjectToolbar(vm: SlicerViewModel, obj: PlateObject, modifier: Modifier = Mo
             }
         }
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = corner(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shadowElevation = 6.dp,
         ) {

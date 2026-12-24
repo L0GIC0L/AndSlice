@@ -1,8 +1,5 @@
 package io.github.l0gic0l.andslice.ui
 
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.Lifecycle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,12 +23,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
@@ -62,13 +59,14 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -76,9 +74,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -87,7 +82,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -99,19 +93,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.l0gic0l.andslice.PrinterViewModel
 import io.github.l0gic0l.andslice.octoprint.Heater
 import io.github.l0gic0l.andslice.octoprint.PrinterStatus
 import io.github.l0gic0l.andslice.octoprint.Temperature
 import io.github.l0gic0l.andslice.printers.SavedPrinter
-import kotlinx.coroutines.launch
+import io.github.l0gic0l.andslice.ui.expressive.ConnectedChoice
+import io.github.l0gic0l.andslice.ui.motion.decorativeMotion
+import io.github.l0gic0l.andslice.ui.theme.corner
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 /** The active saved printer: camera, status, job and machine control, and its connection. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -262,7 +263,7 @@ private fun PrinterSwitcher(printer: PrinterViewModel, onAddPrinter: () -> Unit)
 
 @Composable
 private fun NotConnectedCard(onConnect: () -> Unit) {
-    ElevatedCard {
+    ElevatedCard(shape = corner(24.dp)) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(Icons.Default.Dns, null, tint = MaterialTheme.colorScheme.primary)
             Text("Connect your printer", style = MaterialTheme.typography.titleLarge)
@@ -288,7 +289,7 @@ private fun ConnectionForm(printer: PrinterViewModel, active: SavedPrinter, onDo
     var web by rememberSaveable { mutableStateOf(active.webUrl) }
     var showKey by rememberSaveable { mutableStateOf(false) }
 
-    ElevatedCard {
+    ElevatedCard(shape = corner(24.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Printer", style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(
@@ -402,7 +403,7 @@ private fun ConnectionForm(printer: PrinterViewModel, active: SavedPrinter, onDo
 
 @Composable
 private fun WebcamCard(printer: PrinterViewModel, cameraMode: Int) {
-    OutlinedCard {
+    OutlinedCard(shape = corner(24.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             WebcamView(printer.webcam, printer.apiKey, mode = cameraMode)
         }
@@ -425,7 +426,7 @@ private fun StatusCard(printer: PrinterViewModel) {
         status.printing -> Triple(Icons.Default.Print, status.state, MaterialTheme.colorScheme.primaryContainer)
         else -> Triple(Icons.Default.CheckCircle, status.state, MaterialTheme.colorScheme.secondaryContainer)
     }
-    Card(colors = CardDefaults.cardColors(containerColor = containerColor)) {
+    Card(shape = corner(24.dp), colors = CardDefaults.cardColors(containerColor = containerColor)) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon, null, Modifier.size(32.dp))
@@ -497,17 +498,22 @@ private fun TemperatureDialog(heater: Heater, target: Double, onDismiss: () -> U
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun JobCard(printer: PrinterViewModel, status: PrinterStatus) {
     val fileName = status.fileName ?: return
     var confirmCancel by rememberSaveable { mutableStateOf(false) }
-    OutlinedCard {
+    OutlinedCard(shape = corner(24.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Current job", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             Text(fileName, style = MaterialTheme.typography.titleMedium)
             val completion = status.completion
             if (completion != null) {
-                LinearProgressIndicator(progress = { (completion / 100.0).toFloat() }, modifier = Modifier.fillMaxWidth())
+                val moving = status.printing && decorativeMotion()
+                LinearWavyProgressIndicator(
+                    progress = { (completion / 100.0).toFloat() }, modifier = Modifier.fillMaxWidth(),
+                    amplitude = { if (moving && it in 0.05f..0.95f) 1f else 0f },
+                )
                 val parts = buildList {
                     add(String.format(Locale.US, "%.0f%%", completion))
                     status.printTimeSeconds?.let { add("${formatDuration(it.toDouble())} elapsed") }
@@ -556,21 +562,13 @@ private val JOG_STEPS = listOf(0.1, 1.0, 10.0, 50.0)
 private fun MotionCard(printer: PrinterViewModel) {
     var step by rememberSaveable { mutableDoubleStateOf(10.0) }
     val busy = printer.status?.let { it.printing || it.paused } ?: true
-    OutlinedCard {
+    OutlinedCard(shape = corner(24.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Move", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             if (busy && printer.status != null) {
                 Text("Moving is locked while a print runs.", style = MaterialTheme.typography.bodySmall)
             }
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                JOG_STEPS.forEachIndexed { i, s ->
-                    SegmentedButton(
-                        selected = step == s,
-                        onClick = { step = s },
-                        shape = SegmentedButtonDefaults.itemShape(i, JOG_STEPS.size),
-                    ) { Text(if (s < 1) "0.1" else s.toInt().toString()) }
-                }
-            }
+            ConnectedChoice(JOG_STEPS.map { if (it < 1) "0.1" else it.toInt().toString() }, JOG_STEPS.indexOf(step), perRow = JOG_STEPS.size) { step = JOG_STEPS[it] }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 // X/Y pad with home in the middle.
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -619,7 +617,7 @@ private fun ConsoleCard(printer: PrinterViewModel) {
         printer.sendGcode(command)
         command = ""
     }
-    OutlinedCard {
+    OutlinedCard(shape = corner(24.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Terminal, null, tint = MaterialTheme.colorScheme.primary)
@@ -645,7 +643,7 @@ private fun ConsoleCard(printer: PrinterViewModel) {
 @Composable
 private fun PrinterInfoCard(printer: PrinterViewModel, active: SavedPrinter, onRemove: () -> Unit) {
     var confirm by rememberSaveable { mutableStateOf<String?>(null) }
-    OutlinedCard {
+    OutlinedCard(shape = corner(24.dp)) {
         ListItem(
             headlineContent = { Text(active.name) },
             supportingContent = {

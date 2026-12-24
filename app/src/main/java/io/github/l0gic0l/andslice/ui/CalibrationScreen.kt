@@ -45,12 +45,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.l0gic0l.andslice.Calibration
 import io.github.l0gic0l.andslice.SlicerViewModel
 import io.github.l0gic0l.andslice.engine.PresetType
-import kotlinx.coroutines.launch
+import io.github.l0gic0l.andslice.ui.theme.corner
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /** What the calibration screen was filled in with, kept while the app runs: the result needs the test's numbers. */
 class CalibrationForm {
@@ -81,7 +83,7 @@ fun CalibrationScreen(vm: SlicerViewModel, form: CalibrationForm, snackbar: Snac
         topBar = {
             TopAppBar(
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-                title = { Text("Calibration") },
+                title = { Text("Calibration", fontWeight = FontWeight.Bold) },
                 actions = {
                     TextButton(onClick = { saving = true }) {
                         Icon(Icons.Default.Save, null, Modifier.size(18.dp))
@@ -117,7 +119,7 @@ fun CalibrationScreen(vm: SlicerViewModel, form: CalibrationForm, snackbar: Snac
 
 @Composable
 private fun TestCard(title: String, text: String, content: @Composable () -> Unit) {
-    OutlinedCard {
+    OutlinedCard(shape = corner(24.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

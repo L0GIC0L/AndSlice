@@ -6,20 +6,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.delay
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
@@ -29,22 +26,20 @@ import androidx.compose.material.icons.filled.FormatColorFill
 import androidx.compose.material.icons.filled.Height
 import androidx.compose.material.icons.filled.LayersClear
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,8 +60,11 @@ import androidx.compose.ui.unit.dp
 import io.github.l0gic0l.andslice.SlicerViewModel
 import io.github.l0gic0l.andslice.engine.PaintMode
 import io.github.l0gic0l.andslice.engine.PlateObject
+import io.github.l0gic0l.andslice.ui.expressive.ConnectedChoice
+import io.github.l0gic0l.andslice.ui.theme.corner
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 internal fun fmt(v: Double, decimals: Int = 2) =
     String.format(Locale.US, "%.${decimals}f", v).trimEnd('0').trimEnd('.').ifEmpty { "0" }
@@ -76,7 +74,7 @@ internal fun fmt(v: Double, decimals: Int = 2) =
 internal fun ToolPanel(modifier: Modifier, content: @Composable () -> Unit) {
     Surface(
         modifier,
-        shape = RoundedCornerShape(28.dp),
+        shape = corner(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shadowElevation = 6.dp,
     ) {
@@ -159,15 +157,7 @@ fun TransformPanel(vm: SlicerViewModel, obj: PlateObject, modifier: Modifier = M
 
     ToolPanel(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
-                listOf("Move", "Rotate", "Scale").forEachIndexed { i, name ->
-                    SegmentedButton(
-                        selected = tab == i,
-                        onClick = { tab = i },
-                        shape = SegmentedButtonDefaults.itemShape(i, 3),
-                    ) { Text(name, maxLines = 1) }
-                }
-            }
+            ConnectedChoice(listOf("Move", "Rotate", "Scale"), tab, Modifier.weight(1f)) { tab = it }
             IconButton(onClick = { vm.transformOpen = false }) { Icon(Icons.Default.Close, "Close") }
         }
 
@@ -324,20 +314,11 @@ fun PaintPanel(vm: SlicerViewModel, modifier: Modifier = Modifier) {
             StateChip(vm, PaintMode.ERASE, "Erase", null)
         }
 
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            listOf(
-                Triple(PaintMode.TOOL_BRUSH, "Brush", Icons.Default.Brush),
-                Triple(PaintMode.TOOL_FILL, "Fill", Icons.Default.FormatColorFill),
-                Triple(PaintMode.TOOL_HEIGHT, "Height", Icons.Default.Height),
-            ).forEachIndexed { i, (tool, label, icon) ->
-                SegmentedButton(
-                    selected = vm.paintTool == tool,
-                    onClick = { vm.paintTool = tool },
-                    shape = SegmentedButtonDefaults.itemShape(i, 3),
-                    icon = { Icon(icon, null, Modifier.size(18.dp)) },
-                ) { Text(label, maxLines = 1) }
-            }
-        }
+        val tools = listOf(PaintMode.TOOL_BRUSH, PaintMode.TOOL_FILL, PaintMode.TOOL_HEIGHT)
+        ConnectedChoice(
+            listOf("Brush", "Fill", "Height"), tools.indexOf(vm.paintTool),
+            icons = listOf(Icons.Default.Brush, Icons.Default.FormatColorFill, Icons.Default.Height),
+        ) { vm.paintTool = tools[it] }
         when (vm.paintTool) {
             PaintMode.TOOL_BRUSH -> {
                 SliderRow("Size", vm.brushRadius * 2, 1f..30f, "${fmt(vm.brushRadius * 2.0, 1)} mm", "Brush size") {

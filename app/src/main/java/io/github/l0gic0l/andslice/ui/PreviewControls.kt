@@ -1,13 +1,10 @@
 package io.github.l0gic0l.andslice.ui
 
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.foundation.Canvas
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
@@ -61,12 +57,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -75,6 +74,7 @@ import io.github.l0gic0l.andslice.SlicerViewModel
 import io.github.l0gic0l.andslice.engine.EXTRUSION_ROLE_NAMES
 import io.github.l0gic0l.andslice.engine.PREVIEW_VIEW_TYPES
 import io.github.l0gic0l.andslice.engine.VIEW_TYPE_TOOL
+import io.github.l0gic0l.andslice.ui.theme.corner
 import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -137,7 +137,7 @@ fun PreviewOverlay(vm: SlicerViewModel, modifier: Modifier = Modifier) {
             }
             // Moves within the top layer, along the bottom edge.
             Surface(
-                shape = RoundedCornerShape(28.dp),
+                shape = corner(28.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 12.dp, end = 76.dp, bottom = 12.dp),
             ) {
@@ -154,7 +154,7 @@ fun PreviewOverlay(vm: SlicerViewModel, modifier: Modifier = Modifier) {
 /** Layer number, its height and, for the top layer, the time it takes to print. */
 @Composable
 private fun LayerLabel(layer: Int, zs: List<Double>, seconds: Double? = null) {
-    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+    Surface(shape = corner(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
         Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("${layer + 1}", style = MaterialTheme.typography.labelLarge)
             Text(String.format(Locale.US, "%.2f", zs.getOrElse(layer) { 0.0 }), style = MaterialTheme.typography.labelSmall)
@@ -222,7 +222,7 @@ private fun ViewTypePicker(vm: SlicerViewModel) {
 private fun Legend(vm: SlicerViewModel) {
     val info = vm.previewInfo
     if (!info.loaded) return
-    ElevatedCard(modifier = Modifier.widthIn(max = 240.dp)) {
+    ElevatedCard(shape = corner(16.dp), modifier = Modifier.widthIn(max = 240.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (vm.viewType == 0) {
                 info.roles.filter { it.used }.forEach { role ->
@@ -248,7 +248,7 @@ private fun Legend(vm: SlicerViewModel) {
 @Composable
 private fun LegendRow(color: Color, label: String, trailing: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(12.dp).background(color, RoundedCornerShape(3.dp)))
+        Box(Modifier.size(12.dp).background(color, corner(3.dp)))
         Spacer(Modifier.width(8.dp))
         Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f, fill = false))
         if (trailing.isNotEmpty()) {

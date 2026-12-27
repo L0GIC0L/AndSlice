@@ -1,0 +1,159 @@
+package io.github.l0gic0l.andslice.ui
+
+import android.app.Application
+import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import io.github.l0gic0l.andslice.PreferencesViewModel
+import io.github.l0gic0l.andslice.PrinterViewModel
+import io.github.l0gic0l.andslice.SlicerViewModel
+import io.github.l0gic0l.andslice.data.ThemeMode
+import io.github.l0gic0l.andslice.data.UiPrefs
+import io.github.l0gic0l.andslice.engine.FakeEngine
+import io.github.l0gic0l.andslice.engine.PreviewInfo
+import io.github.l0gic0l.andslice.octoprint.FakeHttpServer
+import io.github.l0gic0l.andslice.ui.theme.AppLook
+import java.io.File
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Every screen with a [FakeEngine] behind it, on a phone and on a foldable's inner screen. The 3D view stays empty. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h797dp-xhdpi", shadows = [FakeEngine::class])
+class WholeAppTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val server = FakeHttpServer { r ->
+        when (r.path) {
+            "/api/version" -> 200 to """{"api":"0.1","server":"1.10.2","text":"OctoPrint 1.10.2"}"""
+            "/api/printer" -> 200 to """{"temperature":{"tool0":{"actual":214.8,"target":215.0},"bed":{"actual":60.1,"target":60.0}},
+                "state":{"text":"Printing","flags":{"printing":true,"paused":false}}}"""
+            "/api/job" -> 200 to """{"job":{"file":{"name":"bracket.gcode"}},"progress":{"completion":42.5,"printTime":600,"printTimeLeft":900},"state":"Printing"}"""
+            "/api/files/local?recursive=true" -> 200 to """{"files":[
+                {"name":"bracket.gcode","path":"bracket.gcode","type":"machinecode","size":4200000,"date":1760000000,"gcodeAnalysis":{"estimatedPrintTime":1500}},
+                {"name":"hook.gcode","path":"hook.gcode","type":"machinecode","size":1800000,"date":1759000000,"gcodeAnalysis":{"estimatedPrintTime":2700}}]}"""
+            else -> 404 to ""
+        }
+    }
+
+    private lateinit var vm: SlicerViewModel
+    private lateinit var printer: PrinterViewModel
+
+    @After
+    fun close() {
+        server.close()
+        FakeEngine.plate = emptyList()
+    }
+
+    private fun open(theme: ThemeMode = ThemeMode.LIGHT, reduceMotion: Boolean = false) {
+        val app = compose.activity.application
+        val prefs = PreferencesViewModel(app)
+        prefs.changeLook { UiPrefs(theme = theme, dynamicColor = false, reduceMotion = reduceMotion) }
+        vm = SlicerViewModel(app)
+        printer = PrinterViewModel(app)
+        compose.setContent { AppLook(prefs.look) { AndSliceApp(vm, printer, prefs) } }
+        until { vm.ready && vm.presets != null }
+    }
+
+    private fun until(done: () -> Boolean) {
+        compose.waitUntil(20_000) { shadowOf(Looper.getMainLooper()).idle(); done() }
+        compose.waitForIdle()
+    }
+
+    private fun tab(name: String) {
+        compose.onAllNodes(hasText(name) and hasClickAction()).onLast().performClick()
+        compose.waitForIdle()
+    }
+
+    private fun addModels() {
+        vm.importFiles(listOf("3DBenchy", "Bracket").map { File(compose.activity.cacheDir, "$it.stl").apply { writeText("solid") } })
+        until { vm.objects.size == 2 && vm.busyMessage == null && vm.selectedId >= 0 }
+    }
+
+    private fun picture(name: String) = captureScreenRoboImage("src/test/screenshots/$name.png")
+
+    private fun tour(name: String, theme: ThemeMode = ThemeMode.LIGHT, reduceMotion: Boolean = false) {
+        open(theme, reduceMotion)
+        picture("$name-empty")
+        addModels()
+        picture("$name-plate")
+        vm.select(-1)
+        tab("Preview")
+        until { vm.result != null && !vm.slicing }
+        vm.onPreviewInfo(PreviewInfo.parse(FakeEngine.PREVIEW))
+        compose.waitForIdle()
+        picture("$name-preview")
+        tab("Printer")
+        picture("$name-offline")
+        printer.saveConnection(server.url, "secret")
+        until { printer.status != null && printer.files != null }
+        picture("$name-printer")
+        // The last one is the tab, as the side panel has one of that name too.
+        tab("Settings")
+        picture("$name-slicing")
+        tab("Plate")
+        compose.onAllNodesWithContentDescription("More options").onFirst().performClick()
+        compose.waitForIdle()
+        tab("Calibrate…")
+        picture("$name-calibration")
+    }
+
+    @Test fun folded() = tour("folded")
+
+    /** Every screen is there at once with Reduce motion on. */
+    @Test fun withoutMotion() = tour("still", reduceMotion = true)
+
+    @Test
+    fun aToolsPanelComesAndGoes() {
+        open()
+        addModels()
+        vm.transformOpen = true
+        compose.waitForIdle()
+        compose.onNodeWithText("Center on bed").assertIsDisplayed()
+        picture("folded-tool")
+        compose.onNodeWithContentDescription("Close").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Center on bed").assertDoesNotExist()
+    }
+
+    @Test fun foldedInTheDark() = tour("folded-dark", ThemeMode.DARK)
+
+    @Test
+    @Config(qualifiers = "w841dp-h701dp-xhdpi")
+    fun unfolded() = tour("unfolded")
+
+    @Test
+    @Config(qualifiers = "w701dp-h841dp-xhdpi")
+    fun unfoldedUpright() = tour("upright")
+
+    @Test
+    fun aPrinterIsChosenFromTheCatalog() {
+        open()
+        tab("Printer")
+        compose.onAllNodesWithContentDescription("Switch printer", useUnmergedTree = true).onFirst().performClick()
+        compose.waitForIdle()
+        tab("Add printer")
+        picture("folded-vendors")
+        tab("Custom printer")
+        compose.onAllNodesWithText("Custom printer").onFirst().assertIsDisplayed()
+        picture("folded-custom")
+    }
+}

@@ -5,11 +5,16 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -17,6 +22,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,6 +50,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Layers
@@ -58,7 +65,6 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,6 +74,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -102,8 +109,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.l0gic0l.andslice.PanelMode
 import io.github.l0gic0l.andslice.PreferencesViewModel
@@ -112,12 +120,18 @@ import io.github.l0gic0l.andslice.SlicerViewModel
 import io.github.l0gic0l.andslice.ViewMode
 import io.github.l0gic0l.andslice.engine.PresetType
 import io.github.l0gic0l.andslice.printers.SavedPrinter
-import io.github.l0gic0l.andslice.ui.expressive.Badge
-import io.github.l0gic0l.andslice.ui.expressive.ShapeBadge
+import io.github.l0gic0l.andslice.ui.expressive.EmptyNotice
+import io.github.l0gic0l.andslice.ui.expressive.RollingText
+import io.github.l0gic0l.andslice.ui.motion.NavigationIcon
+import io.github.l0gic0l.andslice.ui.motion.ScreenChange
 import io.github.l0gic0l.andslice.ui.motion.decorativeMotion
 import io.github.l0gic0l.andslice.ui.scene.OrbitCamera
+import io.github.l0gic0l.andslice.ui.theme.corner
 
-private enum class Screen { Slicer, Settings, Printer, AddPrinter, Preferences, Browser, PrinterWeb, Calibration }
+/** The [tab] ones share the navigation bar; the others take the whole window. */
+private enum class Screen(val tab: Boolean = false) {
+    Slicer(true), Settings(true), Printer(true), AddPrinter, Preferences(true), Browser, PrinterWeb, Calibration
+}
 
 /** Top-level destinations: a navigation bar on phones, a rail on tablets and foldables. */
 private enum class Destination(val label: String, val icon: ImageVector) {
@@ -139,6 +153,7 @@ private enum class SlicerLayout {
     Tabletop,
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AndSliceApp(vm: SlicerViewModel, printer: PrinterViewModel, prefs: PreferencesViewModel) {
     var screen by rememberSaveable { mutableStateOf(Screen.Slicer) }
@@ -204,7 +219,10 @@ fun AndSliceApp(vm: SlicerViewModel, printer: PrinterViewModel, prefs: Preferenc
         }
     }
 
-    val current = when (screen) {
+    // The last tab, which stays as it is under a screen that opens over it.
+    var tab by rememberSaveable { mutableStateOf(Screen.Slicer) }
+    if (screen.tab && tab != screen) tab = screen
+    val current = when (tab) {
         Screen.Printer -> Destination.Printer
         Screen.Settings -> Destination.Settings
         Screen.Slicer -> if (vm.mode == ViewMode.Preview) Destination.Preview else Destination.Plate
@@ -228,79 +246,86 @@ fun AndSliceApp(vm: SlicerViewModel, printer: PrinterViewModel, prefs: Preferenc
     when {
         vm.initError != null -> ErrorScreen(vm.initError!!)
         !vm.ready || vm.presets == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+            LoadingIndicator(Modifier.size(64.dp))
         }
-        screen == Screen.AddPrinter -> AddPrinterScreen(vm, printer, onClose = { screen = Screen.Printer })
-        // Web pages get the whole window.
-        screen == Screen.Browser -> ModelBrowserScreen(vm, browser, onClose = { screen = Screen.Slicer })
-        screen == Screen.Calibration -> {
-            BackHandler { screen = Screen.Slicer }
-            CalibrationScreen(vm, calibration, snackbar, onBack = { screen = Screen.Slicer })
-        }
-        screen == Screen.PrinterWeb -> {
-            LaunchedEffect(printer.activeId) { printer.findWebInterface() }
-            PrinterWebScreen(printer.webUrl, printer.webError, onClose = { screen = Screen.Printer })
-        }
-        else -> BoxWithConstraints(Modifier.fillMaxSize()) {
-            // Tablets and unfolded foldables get a navigation rail and a side panel, phones a navigation bar.
-            val rail = maxWidth >= 600.dp
-            val wide = maxWidth >= 840.dp
-            val tabletop = prefs.splitWhenFolded && currentWindowAdaptiveInfo().windowPosture.isTabletop
-            val layout = when {
-                tabletop -> SlicerLayout.Tabletop
-                // The side panel needs some height for its lists, so not on phones in landscape.
-                prefs.sidePanel == PanelMode.Half && rail && maxHeight >= 480.dp -> SlicerLayout.Half
-                prefs.sidePanel != PanelMode.Off && wide -> SlicerLayout.Narrow
-                else -> SlicerLayout.Single
-            }
-            Row(Modifier.fillMaxSize()) {
-                if (rail) {
-                    AppRail(current, preferences = screen == Screen.Preferences, onSelect = ::navigate) {
-                        screen = Screen.Preferences
-                    }
+        // The 3D view is a window behind the app's, which cannot fade or grow with it: the slicer comes and goes at once.
+        else -> ScreenChange(if (screen.tab) null else screen, still = { it == null && tab == Screen.Slicer }) { over ->
+            when (over) {
+                Screen.AddPrinter -> AddPrinterScreen(vm, printer, onClose = { screen = Screen.Printer })
+                // Web pages get the whole window.
+                Screen.Browser -> ModelBrowserScreen(vm, browser, onClose = { screen = Screen.Slicer })
+                Screen.Calibration -> {
+                    BackHandler { screen = Screen.Slicer }
+                    CalibrationScreen(vm, calibration, snackbar, onBack = { screen = Screen.Slicer })
                 }
-                Column(Modifier.weight(1f).fillMaxHeight()) {
-                    // The rail takes the space at the window's start, the navigation bar below the system navigation bar's.
-                    val taken = if (rail) WindowInsets.safeDrawing.only(WindowInsetsSides.Start) else WindowInsets.navigationBars
-                    Box(Modifier.weight(1f).consumeWindowInsets(taken)) {
-                        when (screen) {
-                            Screen.Settings -> {
-                                BackHandler { navigate(Destination.Plate) }
-                                SettingsScreen(
-                                    vm, onBack = null, wide = wide, defaultMode = prefs.settingsMode,
-                                    onPrinterPresetSaved = printer::setActivePreset,
-                                )
+                Screen.PrinterWeb -> {
+                    LaunchedEffect(printer.activeId) { printer.findWebInterface() }
+                    PrinterWebScreen(printer.webUrl, printer.webError, onClose = { screen = Screen.Printer })
+                }
+                else -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                    // Tablets and unfolded foldables get a navigation rail and a side panel, phones a navigation bar.
+                    val rail = maxWidth >= 600.dp
+                    val wide = maxWidth >= 840.dp
+                    val tabletop = prefs.splitWhenFolded && currentWindowAdaptiveInfo().windowPosture.isTabletop
+                    val layout = when {
+                        tabletop -> SlicerLayout.Tabletop
+                        // The side panel needs some height for its lists, so not on phones in landscape.
+                        prefs.sidePanel == PanelMode.Half && rail && maxHeight >= 480.dp -> SlicerLayout.Half
+                        prefs.sidePanel != PanelMode.Off && wide -> SlicerLayout.Narrow
+                        else -> SlicerLayout.Single
+                    }
+                    Row(Modifier.fillMaxSize()) {
+                        if (rail) {
+                            AppRail(current, preferences = tab == Screen.Preferences, onSelect = ::navigate) {
+                                screen = Screen.Preferences
                             }
-                            Screen.Printer -> {
-                                BackHandler { navigate(Destination.Plate) }
-                                PrinterScreen(
-                                    printer, snackbar, onBack = null,
-                                    keepScreenOn = prefs.keepScreenOn,
-                                    cameraMode = prefs.cameraMode,
-                                    onAddPrinter = { screen = Screen.AddPrinter },
-                                    onRemovePrinter = ::removePrinter,
-                                    onOpenWeb = { screen = Screen.PrinterWeb },
-                                )
+                        }
+                        Column(Modifier.weight(1f).fillMaxHeight()) {
+                            // The rail takes the space at the window's start, the navigation bar below the system navigation bar's.
+                            val taken = if (rail) WindowInsets.safeDrawing.only(WindowInsetsSides.Start) else WindowInsets.navigationBars
+                            Box(Modifier.weight(1f).consumeWindowInsets(taken)) {
+                                ScreenChange(tab, still = { it == Screen.Slicer }) { shown ->
+                                    when (shown) {
+                                        Screen.Settings -> {
+                                            BackHandler { navigate(Destination.Plate) }
+                                            SettingsScreen(
+                                                vm, onBack = null, wide = wide, defaultMode = prefs.settingsMode,
+                                                onPrinterPresetSaved = printer::setActivePreset,
+                                            )
+                                        }
+                                        Screen.Printer -> {
+                                            BackHandler { navigate(Destination.Plate) }
+                                            PrinterScreen(
+                                                printer, snackbar, onBack = null,
+                                                keepScreenOn = prefs.keepScreenOn,
+                                                cameraMode = prefs.cameraMode,
+                                                onAddPrinter = { screen = Screen.AddPrinter },
+                                                onRemovePrinter = ::removePrinter,
+                                                onOpenWeb = { screen = Screen.PrinterWeb },
+                                            )
+                                        }
+                                        Screen.Preferences -> {
+                                            BackHandler { navigate(Destination.Plate) }
+                                            AppPreferencesScreen(prefs, onBack = if (rail) null else ({ navigate(Destination.Plate) }))
+                                        }
+                                        else -> SlicerScreen(
+                                            vm, printer, prefs, snackbar, camera,
+                                            navigationInRail = rail, layout = layout,
+                                            onOpenPreferences = { screen = Screen.Preferences },
+                                            onOpenPrinter = { navigate(Destination.Printer) },
+                                            onAddPrinter = { screen = Screen.AddPrinter },
+                                            onFindModels = { screen = Screen.Browser },
+                                            onCalibrate = { screen = Screen.Calibration },
+                                        )
+                                    }
+                                }
                             }
-                            Screen.Preferences -> {
-                                BackHandler { navigate(Destination.Plate) }
-                                AppPreferencesScreen(prefs, onBack = if (rail) null else ({ navigate(Destination.Plate) }))
-                            }
-                            else -> SlicerScreen(
-                                vm, printer, prefs, snackbar, camera,
-                                navigationInRail = rail, layout = layout,
-                                onOpenPreferences = { screen = Screen.Preferences },
-                                onOpenPrinter = { navigate(Destination.Printer) },
-                                onAddPrinter = { screen = Screen.AddPrinter },
-                                onFindModels = { screen = Screen.Browser },
-                                onCalibrate = { screen = Screen.Calibration },
-                            )
+                            if (!rail) AppNavigationBar(current, onSelect = ::navigate)
                         }
                     }
-                    if (!rail) AppNavigationBar(current, onSelect = ::navigate)
+                    ImportDialog(vm)
                 }
             }
-            ImportDialog(vm)
         }
     }
 }
@@ -316,7 +341,7 @@ private fun AppRail(current: Destination?, preferences: Boolean, onSelect: (Dest
             NavigationRailItem(
                 selected = current == d,
                 onClick = { onSelect(d) },
-                icon = { Icon(d.icon, null) },
+                icon = { NavigationIcon(d.icon, current == d) },
                 label = { Text(d.label, maxLines = 1) },
             )
         }
@@ -325,7 +350,7 @@ private fun AppRail(current: Destination?, preferences: Boolean, onSelect: (Dest
         NavigationRailItem(
             selected = preferences,
             onClick = onPreferences,
-            icon = { Icon(Icons.Default.Settings, null) },
+            icon = { NavigationIcon(Icons.Default.Settings, preferences, turn = 90f) },
             label = { Text("App", maxLines = 1) },
             // The rail hides the icon's description behind its label; say what "App" opens.
             modifier = Modifier.semantics { contentDescription = "App settings" },
@@ -341,7 +366,7 @@ private fun AppNavigationBar(current: Destination?, onSelect: (Destination) -> U
             NavigationBarItem(
                 selected = current == d,
                 onClick = { onSelect(d) },
-                icon = { Icon(d.icon, null) },
+                icon = { NavigationIcon(d.icon, current == d) },
                 label = { Text(d.label, maxLines = 1) },
             )
         }
@@ -484,7 +509,10 @@ private fun SlicerScreen(
         },
         bottomBar = {
             if (!split) {
-                if (preview) PreviewBottomBar(vm, printer, onOpenPrinter) else PlateBottomBar(vm, printer, onAddPrinter)
+                // The new bar comes up at its full height, so that the 3D view changes its size once and not in every frame.
+                AnimatedContent(preview, transitionSpec = { slideInVertically { it / 4 } + fadeIn() togetherWith ExitTransition.None using null }, label = "bar") {
+                    if (it) PreviewBottomBar(vm, printer, onOpenPrinter) else PlateBottomBar(vm, printer, onAddPrinter)
+                }
             }
         },
     ) { padding ->
@@ -504,25 +532,17 @@ private fun SlicerScreen(
                     LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
                 }
                 if (!preview) {
-                    if (vm.objects.isEmpty() && vm.busyMessage == null) {
-                        EmptyPlate(Modifier.align(Alignment.Center), onImport = { openModels.launch(arrayOf("*/*")) }, onFind = onFindModels)
+                    AnimatedVisibility(
+                        vm.objects.isEmpty() && vm.busyMessage == null, Modifier.align(Alignment.Center),
+                        enter = scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec(), 0.8f) + fadeIn(),
+                        exit = scaleOut(targetScale = 0.8f) + fadeOut(),
+                    ) {
+                        EmptyPlate(onImport = { openModels.launch(arrayOf("*/*")) }, onFind = onFindModels)
                     }
                     if (vm.paintMode == null && !vm.transformOpen && !vm.objectSettingsOpen && !vm.cutOpen) {
                         PrintIssuesChip(vm, onOpen = { showCheck = true }, Modifier.align(Alignment.BottomStart).padding(12.dp))
                     }
-                    vm.selectedObject?.let { obj ->
-                        val panel = Modifier.align(Alignment.BottomCenter).padding(12.dp).widthIn(max = 560.dp).fillMaxWidth()
-                            .heightIn(max = toolMaxHeight)
-                        when {
-                            vm.paintMode != null -> PaintPanel(vm, panel)
-                            else -> {
-                                ObjectToolbar(vm, obj, Modifier.align(Alignment.TopCenter).padding(12.dp))
-                                if (vm.transformOpen) TransformPanel(vm, obj, panel)
-                                if (vm.objectSettingsOpen) ObjectSettingsPanel(vm, obj, panel)
-                                if (vm.cutOpen) CutPanel(vm, obj, panel)
-                            }
-                        }
-                    }
+                    ObjectTools(vm, toolMaxHeight)
                 } else {
                     PreviewOverlay(vm, Modifier.fillMaxSize())
                 }
@@ -598,6 +618,47 @@ private fun PanelDragHandle(onDrag: (Float) -> Unit, onDragStopped: () -> Unit, 
     }
 }
 
+/** The tools of the selected object: a bar at the top and the open tool's panel at the bottom. */
+@Composable
+private fun BoxScope.ObjectTools(vm: SlicerViewModel, maxHeight: Dp) {
+    val slide = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+    AnimatedVisibility(
+        vm.selectedObject != null && vm.paintMode == null, Modifier.align(Alignment.TopCenter),
+        enter = slideInVertically(slide) { -it } + fadeIn(), exit = slideOutVertically(slide) { -it } + fadeOut(),
+    ) {
+        vm.selectedObject?.let { ObjectToolbar(vm, it, Modifier.padding(12.dp)) }
+    }
+    val open = when {
+        vm.selectedObject == null -> null
+        vm.paintMode != null -> Tool.Paint
+        vm.transformOpen -> Tool.Transform
+        vm.objectSettingsOpen -> Tool.Settings
+        vm.cutOpen -> Tool.Cut
+        else -> null
+    }
+    AnimatedContent(
+        open, Modifier.align(Alignment.BottomCenter),
+        transitionSpec = { slideInVertically(slide) { it } + fadeIn() togetherWith slideOutVertically(slide) { it } + fadeOut() using null },
+        contentAlignment = Alignment.BottomCenter,
+        label = "tool",
+    ) { tool ->
+        val panel = Modifier.padding(12.dp).widthIn(max = 560.dp).fillMaxWidth().heightIn(max = maxHeight)
+        // Gone at once when the object is: there is nothing left to show in the panel.
+        val obj = vm.selectedObject
+        if (obj != null) {
+            when (tool) {
+                Tool.Paint -> PaintPanel(vm, panel)
+                Tool.Transform -> TransformPanel(vm, obj, panel)
+                Tool.Settings -> ObjectSettingsPanel(vm, obj, panel)
+                Tool.Cut -> CutPanel(vm, obj, panel)
+                null -> {}
+            }
+        }
+    }
+}
+
+private enum class Tool { Paint, Transform, Settings, Cut }
+
 @Composable
 private fun SliceButton(vm: SlicerViewModel, openPreview: Boolean) {
     val context = LocalContext.current
@@ -609,30 +670,15 @@ private fun SliceButton(vm: SlicerViewModel, openPreview: Boolean) {
 }
 
 @Composable
-private fun EmptyPlate(modifier: Modifier, onImport: () -> Unit, onFind: () -> Unit) {
-    Surface(
-        modifier.padding(32.dp),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            ShapeBadge(Icons.Default.ViewInAr, Badge.COOKIE, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, size = 72.dp)
-            Spacer(Modifier.height(16.dp))
-            Text("The plate is empty", style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Import an STL, 3MF or OBJ file, or open one with AndSlice from your file manager.",
-                style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(20.dp))
-            Button(onClick = onImport) {
+private fun EmptyPlate(onImport: () -> Unit, onFind: () -> Unit) {
+    Surface(Modifier.padding(32.dp).widthIn(max = 400.dp), shape = corner(32.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        EmptyNotice(Icons.Default.ViewInAr, "The plate is empty", "Import an STL, 3MF or OBJ file, or open one with AndSlice from your file manager.") {
+            Button(onClick = onImport, modifier = Modifier.fillMaxWidth().height(48.dp)) {
                 Icon(Icons.Default.Add, null, Modifier.size(18.dp))
                 Spacer(Modifier.size(8.dp))
                 Text("Import model")
             }
-            TextButton(onClick = onFind) {
+            TextButton(onClick = onFind, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.TravelExplore, null, Modifier.size(18.dp))
                 Spacer(Modifier.size(8.dp))
                 Text("Find models online")
@@ -655,7 +701,8 @@ private fun SlicingDialog(vm: SlicerViewModel) {
                     progress = { vm.sliceProgress / 100f }, modifier = Modifier.fillMaxWidth(),
                     amplitude = { if (moving && it in 0.05f..0.95f) 1f else 0f },
                 )
-                Text("${vm.sliceProgress}%  ${vm.sliceStatus}", style = MaterialTheme.typography.bodyMedium)
+                RollingText("${vm.sliceProgress}%", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
+                Text(vm.sliceStatus, style = MaterialTheme.typography.bodyMedium)
             }
         },
         confirmButton = {},
@@ -686,10 +733,6 @@ fun AboutDialog(onDismiss: () -> Unit) {
 @Composable
 private fun ErrorScreen(message: String) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("AndSlice could not start", style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.height(8.dp))
-            Text(message, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        EmptyNotice(Icons.Default.ErrorOutline, "AndSlice could not start", message)
     }
 }

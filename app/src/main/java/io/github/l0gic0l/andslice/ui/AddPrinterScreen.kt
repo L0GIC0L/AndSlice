@@ -1,7 +1,6 @@
 package io.github.l0gic0l.andslice.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,11 +10,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,14 +27,13 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -52,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -63,7 +63,13 @@ import io.github.l0gic0l.andslice.printers.CatalogModel
 import io.github.l0gic0l.andslice.printers.CatalogVendor
 import io.github.l0gic0l.andslice.printers.ProfileCatalog
 import io.github.l0gic0l.andslice.printers.SavedPrinter
+import io.github.l0gic0l.andslice.ui.expressive.Badge
 import io.github.l0gic0l.andslice.ui.expressive.ConnectedChoice
+import io.github.l0gic0l.andslice.ui.expressive.ShapeBadge
+import io.github.l0gic0l.andslice.ui.expressive.StackRow
+import io.github.l0gic0l.andslice.ui.expressive.TabPages
+import io.github.l0gic0l.andslice.ui.expressive.TitledCard
+import io.github.l0gic0l.andslice.ui.expressive.arriving
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -111,11 +117,18 @@ fun AddPrinterScreen(vm: SlicerViewModel, printers: PrinterViewModel, onClose: (
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.widthIn(max = 720.dp)) {
+            // The page of a choice comes in from the right, and leaves to it with Back.
+            TabPages(
+                when { custom || model != null -> 2; vendor != null -> 1; else -> 0 },
+                Modifier.widthIn(max = 720.dp).fillMaxSize(),
+            ) { page ->
+                // What was chosen is kept for the page that is on its way out.
+                val shownVendor = remember { vendor }
+                val shownModel = remember { model }
                 when {
-                    custom -> CustomPrinterForm(vm, printers, onClose)
-                    model != null && vendor != null -> ModelDetails(vm, printers, vendor, model, onClose)
-                    vendor != null -> ModelList(vendor.models) { modelId = it.id }
+                    page == 2 && shownVendor != null && shownModel != null -> ModelDetails(vm, printers, shownVendor, shownModel, onClose)
+                    page == 2 -> CustomPrinterForm(vm, printers, onClose)
+                    page == 1 && shownVendor != null -> ModelList(shownVendor.models) { modelId = it.id }
                     else -> VendorList(
                         catalog,
                         onCustom = { custom = true },
@@ -141,45 +154,40 @@ private fun VendorList(
     var query by rememberSaveable { mutableStateOf("") }
     Column {
         SearchField(query, { query = it }, "Search printers")
-        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (query.isBlank()) {
                 item(key = "custom") {
-                    ListItem(
-                        headlineContent = { Text("Custom printer") },
-                        supportingContent = { Text("Any other printer: enter its bed size, nozzle and firmware") },
-                        leadingContent = { Icon(Icons.Default.Build, null) },
-                        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
-                        modifier = Modifier.clickable(onClick = onCustom),
+                    StackRow(
+                        0, 1, title = { Text("Custom printer") }, modifier = Modifier.arriving(0).padding(bottom = 12.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        subtitle = { Text("Any other printer: enter its bed size, nozzle and firmware") },
+                        leading = { RowBadge(Icons.Default.Build, MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.onSecondary) },
+                        trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }, onClick = onCustom,
                     )
-                    HorizontalDivider()
                 }
-                items(catalog, key = { it.id }) { v ->
-                    ListItem(
-                        headlineContent = { Text(v.name) },
-                        supportingContent = { Text(if (v.models.size == 1) "1 printer" else "${v.models.size} printers") },
-                        leadingContent = { Icon(Icons.Default.Print, null) },
-                        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
-                        modifier = Modifier.clickable { onVendor(v) },
+                itemsIndexed(catalog, key = { _, v -> v.id }) { i, v ->
+                    StackRow(
+                        i, catalog.size, title = { Text(v.name) }, modifier = Modifier.arriving(i + 1),
+                        subtitle = { Text(if (v.models.size == 1) "1 printer" else "${v.models.size} printers") },
+                        leading = { RowBadge(Icons.Default.Print) },
+                        trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }, onClick = { onVendor(v) },
                     )
                 }
             } else {
                 // Search goes straight to the models of every vendor.
                 val hits = catalog.flatMap { v -> v.models.map { v to it } }
                     .filter { (v, m) -> m.name.contains(query, true) || v.name.contains(query, true) }
-                items(hits, key = { (v, m) -> v.id + "/" + m.id }) { (v, m) ->
-                    ListItem(
-                        headlineContent = { Text(m.name) },
-                        supportingContent = { Text(v.name) },
-                        leadingContent = { Icon(Icons.Default.Print, null) },
-                        modifier = Modifier.clickable { onModel(v, m) },
+                itemsIndexed(hits, key = { _, (v, m) -> v.id + "/" + m.id }) { i, (v, m) ->
+                    StackRow(
+                        i, hits.size, title = { Text(m.name) }, modifier = Modifier.animateItem(), subtitle = { Text(v.name) },
+                        leading = { RowBadge(Icons.Default.Print) }, onClick = { onModel(v, m) },
                     )
                 }
                 if (hits.isEmpty()) {
                     item(key = "none") {
-                        ListItem(
-                            headlineContent = { Text("Not listed? Add it as a custom printer.") },
-                            leadingContent = { Icon(Icons.Default.Build, null) },
-                            modifier = Modifier.clickable(onClick = onCustom),
+                        StackRow(
+                            0, 1, title = { Text("Not listed? Add it as a custom printer.") }, modifier = Modifier.animateItem(),
+                            leading = { RowBadge(Icons.Default.Build) }, onClick = onCustom,
                         )
                     }
                 }
@@ -188,15 +196,22 @@ private fun VendorList(
     }
 }
 
+private val listPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)
+
+@Composable
+private fun RowBadge(
+    icon: ImageVector,
+    container: Color = MaterialTheme.colorScheme.primaryContainer,
+    content: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+) = ShapeBadge(icon, Badge.PUFFY, container, content, size = 40.dp)
+
 @Composable
 private fun ModelList(models: List<CatalogModel>, onModel: (CatalogModel) -> Unit) {
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-        items(models, key = { it.id }) { m ->
-            ListItem(
-                headlineContent = { Text(m.name) },
-                supportingContent = { Text("Nozzles: " + m.variants.joinToString(", ")) },
-                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
-                modifier = Modifier.clickable { onModel(m) },
+    LazyColumn(contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        itemsIndexed(models, key = { _, m -> m.id }) { i, m ->
+            StackRow(
+                i, models.size, title = { Text(m.name) }, subtitle = { Text("Nozzles: " + m.variants.joinToString(", ")) },
+                trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }, onClick = { onModel(m) },
             )
         }
     }
@@ -213,13 +228,15 @@ private fun ModelDetails(vm: SlicerViewModel, printers: PrinterViewModel, vendor
     var adding by remember { mutableStateOf(false) }
 
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Nozzle", style = MaterialTheme.typography.titleSmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            model.variants.forEach { v ->
-                FilterChip(selected = v == variant, onClick = { variant = v }, label = { Text("$v mm") })
+        TitledCard(Icons.Default.Print, "Printer") {
+            OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Text("Nozzle", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                model.variants.forEach { v ->
+                    FilterChip(selected = v == variant, onClick = { variant = v }, label = { Text("$v mm") })
+                }
             }
         }
-        OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         ConnectionFields(url, { url = it }, key, { key = it })
         Button(
             enabled = !adding && name.isNotBlank(),
@@ -246,7 +263,7 @@ private fun ModelDetails(vm: SlicerViewModel, printers: PrinterViewModel, vendor
                     }
                 }
             },
-            modifier = Modifier.align(Alignment.End),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
         ) {
             if (adding) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(18.dp), strokeWidth = 2.dp)
             Text(if (adding) "Loading profiles…" else "Add printer")
@@ -282,21 +299,23 @@ private fun CustomPrinterForm(vm: SlicerViewModel, printers: PrinterViewModel, o
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Text("Print volume", style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NumberField("Width (X)", "mm", width, { width = it }, Modifier.weight(1f))
-            NumberField("Depth (Y)", "mm", depth, { depth = it }, Modifier.weight(1f))
-            NumberField("Height (Z)", "mm", height, { height = it }, Modifier.weight(1f))
+        TitledCard(Icons.Default.Print, "Printer") {
+            OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Text("Print volume", style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("Width (X)", "mm", width, { width = it }, Modifier.weight(1f))
+                NumberField("Depth (Y)", "mm", depth, { depth = it }, Modifier.weight(1f))
+                NumberField("Height (Z)", "mm", height, { height = it }, Modifier.weight(1f))
+            }
         }
-        Text("Nozzle", style = MaterialTheme.typography.titleSmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NOZZLES.forEach { n -> FilterChip(selected = n == nozzle, onClick = { nozzle = n }, label = { Text("$n mm") }) }
+        TitledCard(Icons.Default.Build, "Hardware") {
+            Text("Nozzle", style = MaterialTheme.typography.titleSmall)
+            ConnectedChoice(NOZZLES.map { "$it mm" }, NOZZLES.indexOf(nozzle)) { nozzle = NOZZLES[it] }
+            Text("Firmware", style = MaterialTheme.typography.titleSmall)
+            ConnectedChoice(FIRMWARES.map { it.second }, FIRMWARES.indexOfFirst { it.first == firmware }) { firmware = FIRMWARES[it].first }
+            Text("Extruder", style = MaterialTheme.typography.titleSmall)
+            ConnectedChoice(listOf("Direct drive", "Bowden"), if (bowden) 1 else 0) { bowden = it == 1 }
         }
-        Text("Firmware", style = MaterialTheme.typography.titleSmall)
-        ConnectedChoice(FIRMWARES.map { it.second }, FIRMWARES.indexOfFirst { it.first == firmware }) { firmware = FIRMWARES[it].first }
-        Text("Extruder", style = MaterialTheme.typography.titleSmall)
-        ConnectedChoice(listOf("Direct drive", "Bowden"), if (bowden) 1 else 0) { bowden = it == 1 }
         ConnectionFields(url, { url = it }, key, { key = it })
         Button(
             enabled = valid && !adding,
@@ -332,7 +351,7 @@ private fun CustomPrinterForm(vm: SlicerViewModel, printers: PrinterViewModel, o
                     }
                 }
             },
-            modifier = Modifier.align(Alignment.End),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
         ) { Text("Add printer") }
     }
 }
@@ -340,21 +359,22 @@ private fun CustomPrinterForm(vm: SlicerViewModel, printers: PrinterViewModel, o
 /** Optional network connection of a new printer. */
 @Composable
 private fun ConnectionFields(url: String, onUrl: (String) -> Unit, key: String, onKey: (String) -> Unit) {
-    Text("Network (optional)", style = MaterialTheme.typography.titleSmall)
-    OutlinedTextField(
-        url, onUrl,
-        label = { Text("OctoPrint or Moonraker address") },
-        placeholder = { Text("192.168.1.50") },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-        modifier = Modifier.fillMaxWidth(),
-    )
-    OutlinedTextField(
-        key, onKey,
-        label = { Text("API key (OctoPrint)") },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-    )
+    TitledCard(Icons.Default.Wifi, "Network (optional)") {
+        OutlinedTextField(
+            url, onUrl,
+            label = { Text("OctoPrint or Moonraker address") },
+            placeholder = { Text("192.168.1.50") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            key, onKey,
+            label = { Text("API key (OctoPrint)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 @Composable

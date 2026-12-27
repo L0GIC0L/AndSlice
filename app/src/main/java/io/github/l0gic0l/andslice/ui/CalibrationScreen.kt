@@ -18,8 +18,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,11 +32,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -45,11 +48,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.l0gic0l.andslice.Calibration
 import io.github.l0gic0l.andslice.SlicerViewModel
 import io.github.l0gic0l.andslice.engine.PresetType
+import io.github.l0gic0l.andslice.ui.expressive.Badge
+import io.github.l0gic0l.andslice.ui.expressive.ShapeBadge
+import io.github.l0gic0l.andslice.ui.expressive.arriving
 import io.github.l0gic0l.andslice.ui.theme.corner
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -118,10 +125,14 @@ fun CalibrationScreen(vm: SlicerViewModel, form: CalibrationForm, snackbar: Snac
 }
 
 @Composable
-private fun TestCard(title: String, text: String, content: @Composable () -> Unit) {
-    OutlinedCard(shape = corner(24.dp)) {
+private fun TestCard(icon: ImageVector, title: String, text: String, index: Int, content: @Composable () -> Unit) {
+    Surface(Modifier.arriving(index), shape = corner(28.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ShapeBadge(icon, Badge.COOKIE, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, size = 44.dp)
+                Spacer(Modifier.width(12.dp))
+                Text(title, style = MaterialTheme.typography.titleLarge)
+            }
             Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             content()
         }
@@ -156,9 +167,10 @@ private fun TemperatureCard(vm: SlicerViewModel, form: CalibrationForm) {
     val sections = form.tempSections.toIntOrNull()?.takeIf { it in 2..12 }
     val temps = if (start != null && step != null && sections != null) Calibration.temperatures(start, step, sections) else emptyList()
     TestCard(
-        "Temperature tower",
+        Icons.Default.Thermostat, "Temperature tower",
         "Sections printed from hotter at the bottom to cooler at the top, each with an overhang. The best section has a clean " +
             "overhang, little stringing and layers that do not split when you bend the tower.",
+        index = 1,
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NumberField("Start", "°C", form.tempStart ?: start?.toString().orEmpty(), { form.tempStart = it }, Modifier.weight(1f))
@@ -188,9 +200,10 @@ private fun FlowCard(vm: SlicerViewModel, form: CalibrationForm) {
     val measured = form.measuredWall.number()?.takeIf { it > 0.1 && it < 3 }
     val multiplier = measured?.let { Calibration.flowMultiplier(currentMultiplier, expected, it) }
     TestCard(
-        "Flow",
+        Icons.Default.WaterDrop, "Flow",
         "A ${Calibration.CUBE_HEIGHT.roundToInt()} mm high cube with two walls and no top. Measure a wall with calipers on " +
             "each side, away from the corners, and enter the average. It should be ${Calibration.format(expected, 2)} mm.",
+        index = 2,
     ) {
         PlaceButton(true) { vm.placeFlowCube() }
         HorizontalDivider()
@@ -211,9 +224,10 @@ private fun PressureAdvanceCard(vm: SlicerViewModel, form: CalibrationForm) {
     val perMm = form.paPerMm.number()
     val height = form.paHeight.toIntOrNull()?.takeIf { it in 10..100 }
     TestCard(
-        "Pressure advance",
+        Icons.Default.Compress, "Pressure advance",
         "A square tower whose pressure advance rises with every millimeter. Find the height where the corners are sharpest, " +
             "without bulges or gaps after them, measure it from the bed and enter it.",
+        index = 3,
     ) {
         if (command == null) {
             Text(

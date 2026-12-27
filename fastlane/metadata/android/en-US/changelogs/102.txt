@@ -1,0 +1,3 @@
+Polished screens. The printer page shows temperatures and progress in large, rolling numbers, and its cards, the calibration page, the printer list and the side panel share one style.
+
+Screens, tool panels and navigation icons are animated. Reduce motion turns the decoration off.

@@ -19,8 +19,8 @@ android {
         minSdk = 28
         targetSdk = 35
         // Raise both for each release. Builds up to 27 took the code from the CI run number.
-        versionCode = 101
-        versionName = "0.2.0"
+        versionCode = 102
+        versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

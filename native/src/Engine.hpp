@@ -51,6 +51,14 @@ enum PaintTool {
     PaintHeightRange = 2, // a horizontal band of height_range around the touched height
 };
 
+// Something the printer does before a layer: the first one at or above z.
+struct LayerStop {
+    double      z = 0.;
+    std::string type;          // "pause", "filament" (change it by hand) or "slot" (go on with another extruder)
+    int         extruder = 1;  // 1-based, for "slot"
+    std::string color;         // "#RRGGBB" of what prints from here on, for the preview
+};
+
 // How a dab paints, as in PrusaSlicer's painting gizmos.
 struct PaintParams {
     int   tool           = PaintBrush;
@@ -213,6 +221,14 @@ public:
     // Returns {"ids": [id]}.
     std::string add_calibration(const std::string& shape, int sections, double section_height,
                                 const std::vector<std::pair<double, std::string>>& commands);
+
+    // ---------------------------------------------------------------- layer stops
+    // Pauses and filament changes at heights of the plate, in place of those set before. They belong to the
+    // plate: undo, projects and clearing it take them along. G-code of a calibration object stays.
+    void        set_layer_stops(const std::vector<LayerStop>& stops);
+    // {"stops": [{"z", "type", "extruder", "color"}], "one_extruder": whether the whole plate prints with the
+    // same extruder, which "slot" stops need}
+    std::string layer_stops_json() const;
 
     // ---------------------------------------------------------------- per-object settings
     // Variable layer height with PrusaSlicer's adaptive algorithm: thin layers on slopes and curves, thick ones

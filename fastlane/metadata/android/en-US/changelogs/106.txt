@@ -1,0 +1,1 @@
+Stop a print at a layer. In the preview, move the slider to a layer and tap the button under its number: pause to drop in a magnet or a nut, change the filament by hand, or go on with another slot. The stops are listed beside the preview, undo takes them back, and they are saved with the project. Slice again to print them.

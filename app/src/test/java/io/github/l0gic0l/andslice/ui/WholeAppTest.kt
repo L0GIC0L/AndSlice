@@ -24,12 +24,15 @@ import io.github.l0gic0l.andslice.SlicerViewModel
 import io.github.l0gic0l.andslice.data.ThemeMode
 import io.github.l0gic0l.andslice.data.UiPrefs
 import io.github.l0gic0l.andslice.engine.FakeEngine
+import io.github.l0gic0l.andslice.engine.LayerStops
 import io.github.l0gic0l.andslice.engine.PreviewInfo
+import io.github.l0gic0l.andslice.engine.StopType
 import io.github.l0gic0l.andslice.octoprint.FakeHttpServer
 import io.github.l0gic0l.andslice.ui.theme.AppLook
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,6 +68,7 @@ class WholeAppTest {
     fun close() {
         server.close()
         FakeEngine.plate = emptyList()
+        FakeEngine.stops = "[]"
     }
 
     private fun open(theme: ThemeMode = ThemeMode.LIGHT, reduceMotion: Boolean = false) {
@@ -259,5 +263,43 @@ class WholeAppTest {
         compose.waitForIdle()
         assertEquals(0.0, vm.spools.all.single().left, 0.0)
         compose.onNodeWithText("Counted").assertIsDisplayed()
+    }
+
+    @Test
+    fun thePrintStopsAtALayer() {
+        open()
+        vm.importFiles(listOf(File(compose.activity.cacheDir, "3DBenchy.stl").apply { writeText("solid") }))
+        until { vm.objects.size == 1 && vm.busyMessage == null }
+        tab("Preview")
+        until { vm.result != null && !vm.slicing }
+        vm.onPreviewInfo(PreviewInfo.parse(FakeEngine.PREVIEW))
+
+        fun stop(layer: Int, choice: String) {
+            vm.changeLayerRange(0..layer - 1)
+            compose.waitForIdle()
+            compose.onNodeWithContentDescription("Stop before layer $layer").performClick()
+            compose.waitForIdle()
+            if (layer == 160) picture("stop-menu")
+            compose.onNodeWithText(choice).performClick()
+            until { vm.layerStops.stops.any { LayerStops.layer(it.z, vm.result!!.layerZs) == layer - 1 } }
+        }
+        stop(60, "Pause the print")
+        stop(160, "Go on with slot 2")
+        assertEquals(listOf(StopType.PAUSE to 12.0, StopType.SLOT to 32.0), vm.layerStops.stops.map { it.type to Math.round(it.z * 10) / 10.0 })
+        assertTrue(vm.resultStale)
+        // The prime tower has to stand clear of the model for slot 2 as well.
+        assertEquals(setOf(1, 2), vm.usedExtruders)
+        picture("stops")
+
+        // A touch on a stop goes to its layer, where it can be taken out again.
+        compose.onNodeWithText("Before layer 60").performClick()
+        compose.waitForIdle()
+        assertEquals(59, vm.layerRange.last)
+        compose.onNodeWithContentDescription("Change the stop before layer 60").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Remove the stop").performClick()
+        until { vm.layerStops.stops.size == 1 }
+        assertEquals(2, vm.layerStops.slotBelow(40.0, 1))
+        assertEquals(1, vm.layerStops.slotBelow(32.0, 1))
     }
 }

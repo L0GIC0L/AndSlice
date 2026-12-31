@@ -16,9 +16,11 @@ data class Webcam(
 
 enum class Heater { Hotend, Bed }
 
-/** A print server the app sends G-code to: OctoPrint, or Moonraker (Klipper, such as Rinkhals on the Kobra 3). */
+/** A print server the app sends G-code to: OctoPrint, Moonraker (Klipper, such as Rinkhals on the Kobra 3) or PrusaLink. */
 interface PrinterHost {
     val baseUrl: String
+    /** Whether it sets temperatures, moves the axes and takes G-code; without that it only prints. */
+    val remoteControl: Boolean get() = true
 
     suspend fun version(): OctoPrintVersion
     suspend fun status(): PrinterStatus
@@ -76,7 +78,7 @@ interface PrinterHost {
     companion object {
         /**
          * Finds the server behind [url]: Moonraker if it answers there (or on its own port 7125
-         * when the address has no port), otherwise OctoPrint.
+         * when the address has no port), PrusaLink if that answers, otherwise OctoPrint.
          */
         suspend fun connect(url: String, apiKey: String): PrinterHost {
             val base = HttpApi.normalizeUrl(url)
@@ -85,7 +87,8 @@ interface PrinterHost {
                 val moonraker = MoonrakerClient(candidate, apiKey)
                 if (moonraker.isMoonraker()) return moonraker
             }
-            return OctoPrintClient(base, apiKey)
+            val prusaLink = PrusaLinkClient(base, apiKey)
+            return if (prusaLink.isPrusaLink()) prusaLink else OctoPrintClient(base, apiKey)
         }
 
         const val MOONRAKER_PORT = 7125

@@ -1,0 +1,1 @@
+Print on Prusa's own printers over Wi-Fi. Enter the printer's address and the PrusaLink password from its screen, then send prints, follow them, pause or stop them, and print files from its USB drive again. Temperatures and moves stay with the printer's own screen.

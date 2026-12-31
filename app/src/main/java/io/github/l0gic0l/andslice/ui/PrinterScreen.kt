@@ -176,10 +176,12 @@ fun PrinterScreen(
                     if (printer.configured && !editing) {
                         IconButton(onClick = onOpenWeb) { Icon(Icons.Default.Language, "Web interface") }
                         IconButton(onClick = { scope.launch { printer.refreshStatus() } }) { Icon(Icons.Default.Refresh, "Refresh") }
-                        IconButton(
-                            onClick = { confirmStop = true },
-                            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        ) { Icon(Icons.Default.Report, "Emergency stop") }
+                        if (printer.remoteControl) {
+                            IconButton(
+                                onClick = { confirmStop = true },
+                                colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            ) { Icon(Icons.Default.Report, "Emergency stop") }
+                        }
                     }
                     IconButton(onClick = { editing = true }) { Icon(Icons.Default.Edit, "Edit printer") }
                 },
@@ -221,11 +223,11 @@ fun PrinterScreen(
                     item(key = "temperatures") { Box(Modifier.animateItem().arriving(3)) { TemperatureCard(printer.temperatures) } }
                 }
                 item(key = "files") { Box(Modifier.animateItem().arriving(3)) { PrinterFilesCard(printer) } }
-                item(key = "motion") { Box(Modifier.animateItem().arriving(4)) { MotionCard(printer) } }
+                if (printer.remoteControl) item(key = "motion") { Box(Modifier.animateItem().arriving(4)) { MotionCard(printer) } }
                 if (printer.macros.isNotEmpty()) {
                     item(key = "macros") { Box(Modifier.animateItem().arriving(5)) { MacrosCard(printer) } }
                 }
-                item(key = "console") { Box(Modifier.animateItem().arriving(5)) { ConsoleCard(printer) } }
+                if (printer.remoteControl) item(key = "console") { Box(Modifier.animateItem().arriving(5)) { ConsoleCard(printer) } }
                 item(key = "info") { Box(Modifier.animateItem().arriving(6)) { PrinterInfoCard(printer, active, onRemove = { onRemovePrinter(active) }) } }
             }
         }
@@ -301,7 +303,7 @@ private fun NotConnectedCard(onConnect: () -> Unit) {
     Surface(shape = corner(28.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
         EmptyNotice(
             Icons.Default.Dns, "Connect your printer",
-            "With OctoPrint or Moonraker the app sends prints over Wi-Fi, shows the camera and controls the " +
+            "With OctoPrint, Moonraker or PrusaLink the app sends prints over Wi-Fi, shows the camera and follows the " +
                 "printer. For a Kobra 3 running Rinkhals, its IP address is all it needs.",
             Modifier.fillMaxWidth(),
         ) {
@@ -330,7 +332,7 @@ private fun ConnectionForm(printer: PrinterViewModel, active: SavedPrinter, onDo
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            "Network: OctoPrint or Moonraker. For a Kobra 3 running Rinkhals, enter the printer's IP address; " +
+            "Network: OctoPrint, Moonraker or PrusaLink. For a Kobra 3 running Rinkhals, enter the printer's IP address; " +
                 "no API key is needed. Leave the address empty for a printer you print to from USB or SD card.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -347,8 +349,8 @@ private fun ConnectionForm(printer: PrinterViewModel, active: SavedPrinter, onDo
         OutlinedTextField(
             value = key,
             onValueChange = { key = it },
-            label = { Text("API key (OctoPrint)") },
-            supportingText = { Text("OctoPrint: Settings → Application Keys. Leave empty for Moonraker.") },
+            label = { Text("API key or password") },
+            supportingText = { Text("OctoPrint: Settings → Application Keys. PrusaLink: the password on the printer's screen, under Settings → Network. Moonraker: leave empty.") },
             singleLine = true,
             visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -372,7 +374,7 @@ private fun ConnectionForm(printer: PrinterViewModel, active: SavedPrinter, onDo
             value = web,
             onValueChange = { web = it },
             label = { Text("Web interface address (optional)") },
-            supportingText = { Text("Mainsail, Fluidd or OctoPrint. Empty: Mainsail on port 4409 with Rinkhals, else the printer's address.") },
+            supportingText = { Text("Mainsail, Fluidd, OctoPrint or PrusaLink. Empty: Mainsail on port 4409 with Rinkhals, else the printer's address.") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             modifier = Modifier.fillMaxWidth(),
@@ -476,15 +478,17 @@ private fun StatusCard(printer: PrinterViewModel) {
                 Spacer(Modifier.width(16.dp))
                 Column {
                     AnimatedContent(title, label = "state") { Text(it, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
-                    Text(error ?: printer.version?.text ?: printer.url, style = MaterialTheme.typography.bodyMedium)
+                    // A Prusa asks for something on its screen, and says what.
+                    val asks = status?.message?.takeIf { !printer.remoteControl }
+                    Text(error ?: asks ?: printer.version?.text ?: printer.url, style = MaterialTheme.typography.bodyMedium)
                 }
             }
             if (status != null && (status.hotend != null || status.bed != null)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    status.hotend?.let { TemperatureView("Hotend", it, Modifier.weight(1f)) { editing = Heater.Hotend } }
-                    status.bed?.let { TemperatureView("Bed", it, Modifier.weight(1f)) { editing = Heater.Bed } }
+                    status.hotend?.let { TemperatureView("Hotend", it, Modifier.weight(1f), printer.remoteControl) { editing = Heater.Hotend } }
+                    status.bed?.let { TemperatureView("Bed", it, Modifier.weight(1f), printer.remoteControl) { editing = Heater.Bed } }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (printer.remoteControl) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // On the card's own colour, whichever that is, so tinted with its text's.
                     val colors = AssistChipDefaults.assistChipColors(containerColor = content.copy(alpha = 0.1f), labelColor = content)
                     PREHEATS.forEach { p ->
@@ -507,13 +511,13 @@ private fun StatusCard(printer: PrinterViewModel) {
     }
 }
 
-/** A heater's temperature, large, over the one it is set to. A tap changes that. */
+/** A heater's temperature, large, over the one it is set to. A tap changes that, where the printer lets it. */
 @Composable
-private fun TemperatureView(label: String, t: Temperature, modifier: Modifier, onClick: () -> Unit) {
+private fun TemperatureView(label: String, t: Temperature, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     val content = LocalContentColor.current
     Surface(
-        onClick, modifier.pressScale(press), shape = corner(20.dp), color = content.copy(alpha = 0.1f), contentColor = content, interactionSource = press,
+        onClick, modifier.pressScale(press), enabled, shape = corner(20.dp), color = content.copy(alpha = 0.1f), contentColor = content, interactionSource = press,
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

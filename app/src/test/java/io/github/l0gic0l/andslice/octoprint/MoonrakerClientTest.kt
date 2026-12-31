@@ -13,7 +13,7 @@ import java.io.File
 
 /** Answers like Moonraker on a Kobra 3 with Rinkhals: no API key, Klipper's printer objects. */
 private class FakeMoonraker {
-    private val server = FakeHttpServer(::respond)
+    private val server = FakeHttpServer(respond = ::respond)
     val url get() = server.url
     val requests get() = server.requests
     var state = "printing"

@@ -20,12 +20,12 @@ object PrintProgress {
 
     /**
      * Why the job that was [last] seen running is no longer running. Moonraker names the end
-     * state ("complete", "cancelled", "error"); OctoPrint goes back to "Operational", at 100% after
+     * state ("complete", "cancelled", "error"), and so does PrusaLink ("Finished", "Stopped"); OctoPrint goes back to "Operational", at 100% after
      * a finished print.
      */
     fun outcome(last: PrinterStatus?, now: PrinterStatus): PrintOutcome = when {
-        now.state.equals("complete", ignoreCase = true) -> PrintOutcome.Finished
-        now.state.contains("cancel", ignoreCase = true) -> PrintOutcome.Canceled
+        now.state.equals("complete", ignoreCase = true) || now.state.equals("finished", ignoreCase = true) -> PrintOutcome.Finished
+        now.state.contains("cancel", ignoreCase = true) || now.state.equals("stopped", ignoreCase = true) -> PrintOutcome.Canceled
         now.state.contains("error", ignoreCase = true) -> PrintOutcome.Failed
         (now.completion ?: last?.completion ?: 0.0) >= 99.5 -> PrintOutcome.Finished
         else -> PrintOutcome.Stopped

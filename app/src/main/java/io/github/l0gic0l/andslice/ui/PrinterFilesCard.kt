@@ -61,7 +61,8 @@ private const val COLLAPSED_ROWS = 6
 fun PrinterFilesCard(printer: PrinterViewModel) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var expanded by rememberSaveable { mutableStateOf(false) }
-    var confirmPrint by remember { mutableStateOf<String?>(null) }
+    /** Path and name. */
+    var confirmPrint by remember { mutableStateOf<Pair<String, String>?>(null) }
     var confirmDelete by remember { mutableStateOf<PrinterFile?>(null) }
     LaunchedEffect(printer.activeId) { printer.loadFiles() }
     // Nothing starts while a print runs, or before the printer has answered.
@@ -105,11 +106,11 @@ fun PrinterFilesCard(printer: PrinterViewModel) {
                 ) {
                     if (page == 0) {
                         files.orEmpty().take(shown).forEachIndexed { i, file ->
-                            FileRow(printer, file, i, shown, canPrint, onPrint = { confirmPrint = file.path }, onDelete = { confirmDelete = file })
+                            FileRow(printer, file, i, shown, canPrint, onPrint = { confirmPrint = file.path to file.name }, onDelete = { confirmDelete = file })
                         }
                     } else {
                         printer.history.take(shown).forEachIndexed { i, record ->
-                            HistoryRow(record, i, shown, canPrint && record.exists, onPrint = { confirmPrint = record.path })
+                            HistoryRow(record, i, shown, canPrint && record.exists, onPrint = { confirmPrint = record.path to record.name })
                         }
                     }
                     ShowAll(total, expanded) { expanded = !expanded }
@@ -118,16 +119,16 @@ fun PrinterFilesCard(printer: PrinterViewModel) {
         }
     }
 
-    confirmPrint?.let { path ->
+    confirmPrint?.let { (path, name) ->
         AlertDialog(
             onDismissRequest = { confirmPrint = null },
             icon = { Icon(Icons.Default.Print, null) },
-            title = { Text("Print ${path.substringAfterLast('/')}?") },
+            title = { Text("Print $name?") },
             text = { Text("Make sure the bed is clear before starting a print remotely.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmPrint = null
-                    printer.printFile(path)
+                    printer.printFile(path, name)
                 }) { Text("Print") }
             },
             dismissButton = { TextButton(onClick = { confirmPrint = null }) { Text("Cancel") } },

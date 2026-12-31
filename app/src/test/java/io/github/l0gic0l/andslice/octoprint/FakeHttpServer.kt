@@ -8,7 +8,11 @@ import java.net.SocketException
 import kotlin.concurrent.thread
 
 /** Minimal HTTP/1.1 server for client tests, one request per connection. */
-class FakeHttpServer(private val respond: (Request) -> Pair<Int, String>) {
+class FakeHttpServer(
+    /** Header lines for an answer of this code, each with its line end. */
+    private val headers: (Int) -> String = { "" },
+    private val respond: (Request) -> Pair<Int, String>,
+) {
     class Request(val method: String, val path: String, val headers: Map<String, String>, val body: String)
 
     private val socket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
@@ -24,7 +28,7 @@ class FakeHttpServer(private val respond: (Request) -> Pair<Int, String>) {
                     synchronized(requests) { requests.add(request) }
                     val (code, body) = respond(request)
                     val bytes = body.toByteArray()
-                    val head = "HTTP/1.1 $code X\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+                    val head = "HTTP/1.1 $code X\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\n${headers(code)}Connection: close\r\n\r\n"
                     c.getOutputStream().apply { write(head.toByteArray()); write(bytes); flush() }
                 }
             }

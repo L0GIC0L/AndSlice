@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Base64
 import android.webkit.CookieManager
+import android.webkit.HttpAuthHandler
 import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
 import android.webkit.WebChromeClient
@@ -73,6 +74,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
 import io.github.l0gic0l.andslice.DownloadRequest
 import io.github.l0gic0l.andslice.SlicerViewModel
+import io.github.l0gic0l.andslice.octoprint.PrinterAuth
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.UUID
@@ -198,10 +200,10 @@ fun ModelBrowserScreen(vm: SlicerViewModel, memory: BrowserMemory, onClose: () -
     }
 }
 
-/** The printer's own web interface (Mainsail, Fluidd or OctoPrint) inside the app. */
+/** The printer's own web interface (Mainsail, Fluidd, OctoPrint or PrusaLink) inside the app; [apiKey] signs in where the page asks. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PrinterWebScreen(url: String?, error: String?, onClose: () -> Unit) {
+fun PrinterWebScreen(url: String?, error: String?, apiKey: String, onClose: () -> Unit) {
     val context = LocalContext.current
     var web by remember { mutableStateOf<WebView?>(null) }
     var progress by remember { mutableIntStateOf(100) }
@@ -250,6 +252,7 @@ fun PrinterWebScreen(url: String?, error: String?, onClose: () -> Unit) {
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         // Mainsail and Fluidd keep the camera streaming; the page loads again on return.
                         stopInBackground = true,
+                        signIn = apiKey.takeIf { it.isNotEmpty() },
                     )
                 }
             }
@@ -284,6 +287,8 @@ private fun WebPage(
     onBlob: ((String, ByteArray) -> Unit)? = null,
     /** In the background, also stop the page's loads, such as a camera stream, and reload it on return. */
     stopInBackground: Boolean = false,
+    /** The printer's password, for the host of [startUrl] alone. */
+    signIn: String? = null,
 ) {
     // While the app is in the background the page is paused, with its JavaScript timers, as Android's
     // WebView guide asks: otherwise pages go on loading and running, which costs data and battery.
@@ -346,6 +351,15 @@ private fun WebPage(
                             // Nothing handles it.
                         }
                         return true
+                    }
+
+                    override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String, realm: String?) {
+                        // Asked again on the same page: the password was wrong.
+                        if (signIn == null || host.substringBefore(':') != startUrl.toUri().host || !handler.useHttpAuthUsernamePassword()) {
+                            return handler.cancel()
+                        }
+                        val (user, password) = PrinterAuth.signIn(signIn)
+                        handler.proceed(user, password)
                     }
 
                     override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) = onPageChanged(view)

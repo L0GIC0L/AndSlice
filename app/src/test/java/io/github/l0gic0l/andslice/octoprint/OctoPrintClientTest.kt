@@ -27,6 +27,12 @@ private class FakeOctoPrint {
             r.path == "/api/printer" && !printerConnected -> 409 to "Printer is not operational"
             r.path == "/api/printer" -> 200 to """{"temperature":{"tool0":{"actual":214.8,"target":215.0},
                 "bed":{"actual":60.1,"target":60.0}},"state":{"text":"Printing","flags":{"printing":true,"paused":false}}}"""
+            r.path == "/api/printer?history=true&limit=300" -> 200 to """{"temperature":{"history":[
+                {"time":1700000002,"tool0":{"actual":21.0,"target":200.0},"bed":{"actual":20.0,"target":60.0}},
+                {"time":1700000000,"tool0":{"actual":20.0,"target":0.0}}]}}"""
+            r.path == "/api/printer/command/custom" -> 200 to """{"controls":[{"name":"Tools","type":"section","children":[
+                {"name":"Clean nozzle","commands":["G28","G1 X0 F3000"]},{"name":"Beep","command":"M300"},
+                {"name":"Message","command":"M117 {text}","input":[{"name":"Text","parameter":"text"}]}]}]}"""
             r.path == "/api/job" && r.method == "POST" -> 204 to ""
             r.path == "/api/job" -> 200 to """{"job":{"file":{"name":"benchy.gcode"}},
                 "progress":{"completion":42.5,"printTime":600,"printTimeLeft":900},"state":"Printing"}"""
@@ -168,5 +174,29 @@ class OctoPrintClientTest {
         assertEquals(215, posts.getValue("/api/printer/tool").getJSONObject("targets").getInt("tool0"))
         assertEquals(-10.0, posts.getValue("/api/printer/printhead").getDouble("y"), 1e-9)
         assertEquals(2, posts.getValue("/api/printer/command").getJSONArray("commands").length())
+    }
+
+    @Test
+    fun tunesAPrint() = runBlocking {
+        val client = OctoPrintClient(server.url, "secret")
+        assertEquals(PrintTuning(), client.tuning())
+        client.setSpeed(110)
+        client.setFlow(95)
+        client.moveZOffset(0.02)
+        val sent = server.requests.filter { it.method == "POST" }.map { it.path to org.json.JSONObject(it.body) }
+        assertEquals("/api/printer/printhead", sent[0].first)
+        assertEquals("feedrate" to 110, sent[0].second.run { getString("command") to getInt("factor") })
+        assertEquals("/api/printer/tool", sent[1].first)
+        assertEquals("flowrate" to 95, sent[1].second.run { getString("command") to getInt("factor") })
+        assertEquals("M290 Z0.020", sent[2].second.getJSONArray("commands").getString(0))
+    }
+
+    @Test
+    fun readsTemperatureHistoryAndCustomControls() = runBlocking {
+        val client = OctoPrintClient(server.url, "secret")
+        val samples = client.temperatureHistory()
+        assertEquals(listOf(1700000000000L, 1700000002000L), samples.map { it.timeMs })
+        assertNull(samples[0].bed)
+        assertEquals(listOf(PrinterMacro("Clean nozzle", "G28\nG1 X0 F3000"), PrinterMacro("Beep", "M300")), client.macros())
     }
 }

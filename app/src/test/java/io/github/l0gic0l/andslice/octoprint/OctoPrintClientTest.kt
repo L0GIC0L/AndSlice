@@ -12,7 +12,7 @@ import java.io.File
 
 /** Answers like OctoPrint. */
 private class FakeOctoPrint {
-    private val server = FakeHttpServer(::respond)
+    private val server = FakeHttpServer(respond = ::respond)
     val url get() = server.url
     val requests get() = server.requests
     var printerConnected = true

@@ -1,8 +1,6 @@
 package io.github.l0gic0l.andslice.octoprint
 
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * One JPEG from the printer's camera: the snapshot when there is one, else the first frame of
@@ -12,11 +10,7 @@ import java.net.URL
 fun grabCameraFrame(webcam: Webcam, apiKey: String): ByteArray? {
     for (url in listOfNotNull(webcam.snapshotUrl, webcam.streamUrl)) {
         val connection = try {
-            (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 5_000
-                readTimeout = 10_000
-                if (apiKey.isNotEmpty()) setRequestProperty("X-Api-Key", apiKey)
-            }
+            PrinterAuth.open(url, apiKey)
         } catch (e: Exception) {
             continue
         }

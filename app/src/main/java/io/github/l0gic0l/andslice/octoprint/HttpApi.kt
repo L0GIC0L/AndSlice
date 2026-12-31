@@ -10,11 +10,16 @@ import java.net.UnknownHostException
 import java.util.UUID
 
 /**
- * Blocking JSON-over-HTTP helper shared by the OctoPrint and Moonraker clients.
+ * Blocking JSON-over-HTTP helper shared by the clients of the print servers.
  * Errors become [OctoPrintException]s with messages for the user; [server] names
  * the kind of server in them.
  */
-internal class HttpApi(baseUrl: String, private val apiKey: String, private val server: String) {
+internal class HttpApi(
+    baseUrl: String,
+    private val apiKey: String,
+    private val server: String,
+    private val refused: String = "$server rejected the API key.",
+) {
 
     val baseUrl: String = normalizeUrl(baseUrl)
 
@@ -27,7 +32,7 @@ internal class HttpApi(baseUrl: String, private val apiKey: String, private val 
         when (response.code) {
             in 200..299 -> Unit
             HttpURLConnection.HTTP_UNAUTHORIZED, HttpURLConnection.HTTP_FORBIDDEN ->
-                throw OctoPrintException("$server rejected the API key.")
+                throw OctoPrintException(refused)
             HttpURLConnection.HTTP_NOT_FOUND ->
                 throw OctoPrintException("No $server API at $baseUrl.")
             HttpURLConnection.HTTP_CONFLICT ->
@@ -54,21 +59,29 @@ internal class HttpApi(baseUrl: String, private val apiKey: String, private val 
 
         return execute("POST", path, contentType = "multipart/form-data; boundary=$boundary",
             contentLength = total, readTimeoutMs = 120_000) { out ->
-            var sent = 0L
+            val sent = head.size
             out.write(head)
-            sent += head.size
-            file.inputStream().use { input ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    out.write(buffer, 0, n)
-                    sent += n
-                    onProgress(sent.toFloat() / total)
-                }
-            }
+            copy(file, out) { onProgress((sent + it).toFloat() / total) }
             out.write(tail)
             onProgress(1f)
+        }
+    }
+
+    /** Sends [file] as the whole body, streaming it. [onProgress] gets 0..1. */
+    fun uploadFile(method: String, path: String, headers: Map<String, String>, file: File, onProgress: (Float) -> Unit): Response =
+        execute(method, path, "application/octet-stream", file.length(), readTimeoutMs = 120_000, headers = headers) { out ->
+            copy(file, out) { onProgress(it.toFloat() / file.length()) }
+        }
+
+    private fun copy(file: File, out: OutputStream, onSent: (Long) -> Unit) = file.inputStream().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        var sent = 0L
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            out.write(buffer, 0, n)
+            sent += n
+            onSent(sent)
         }
     }
 
@@ -78,6 +91,7 @@ internal class HttpApi(baseUrl: String, private val apiKey: String, private val 
         contentType: String? = null,
         contentLength: Long = 0,
         readTimeoutMs: Int = 10_000,
+        headers: Map<String, String> = emptyMap(),
         writeBody: ((OutputStream) -> Unit)? = null,
     ): Response {
         val connection = try {
@@ -89,7 +103,8 @@ internal class HttpApi(baseUrl: String, private val apiKey: String, private val 
             connection.requestMethod = method
             connection.connectTimeout = 5_000
             connection.readTimeout = readTimeoutMs
-            if (apiKey.isNotEmpty()) connection.setRequestProperty("X-Api-Key", apiKey)
+            PrinterAuth.sign(connection, apiKey)
+            headers.forEach(connection::setRequestProperty)
             connection.setRequestProperty("Accept", "application/json")
             if (writeBody != null) {
                 connection.doOutput = true

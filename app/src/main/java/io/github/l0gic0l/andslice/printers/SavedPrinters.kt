@@ -17,7 +17,7 @@ data class SavedPrinter(
     val preset: String,
     /** Asset path of the vendor bundle that defines [preset]; empty for the bundles that are always loaded. */
     val bundle: String = "",
-    /** OctoPrint or Moonraker address; empty when the printer is not connected. */
+    /** OctoPrint, Moonraker or PrusaLink address; empty when the printer is not connected. */
     val url: String = "",
     val apiKey: String = "",
     /** Camera stream or snapshot address; empty to ask the server. */

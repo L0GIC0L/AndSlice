@@ -32,6 +32,7 @@ import io.github.l0gic0l.andslice.data.PaletteStyle
 import io.github.l0gic0l.andslice.data.ThemeMode
 import io.github.l0gic0l.andslice.data.UiPrefs
 import io.github.l0gic0l.andslice.octoprint.FakeHttpServer
+import io.github.l0gic0l.andslice.octoprint.FakePrusaLink
 import io.github.l0gic0l.andslice.ui.adaptive.Fold
 import io.github.l0gic0l.andslice.ui.theme.AppLook
 import org.junit.After
@@ -124,6 +125,30 @@ class AppTest {
     @Test fun ownColors() = tour("own", UiPrefs(theme = ThemeMode.LIGHT, dynamicColor = false, accent = AccentColor.ORANGE))
 
     @Test fun another() = tour("another", UiPrefs(theme = ThemeMode.DARK, dynamicColor = false, pureBlack = true, accent = AccentColor.TEAL, palette = PaletteStyle.PLAYFUL, corners = Corners.SHARP))
+
+    @Test
+    fun aPrusaShowsWhatItDoesAndOnlyWhatCanBeDone() {
+        val prusa = FakePrusaLink()
+        try {
+            open()
+            showPrinter = true
+            compose.waitForIdle()
+            printer.saveConnection(prusa.server.url, "secret")
+            compose.waitUntil(20_000) { shadowOf(Looper.getMainLooper()).idle(); printer.status != null && printer.files != null }
+            compose.waitForIdle()
+            picture("light-prusa")
+            assertTrue(compose.onAllNodesWithText("bracket_long_name.bgcode").fetchSemanticsNodes().isNotEmpty())
+            for (missing in listOf("Cool down", "Move", "G-code")) compose.onNodeWithText(missing).assertDoesNotExist()
+            compose.onNodeWithContentDescription("Emergency stop").assertDoesNotExist()
+            prusa.state = "ATTENTION"
+            compose.waitUntil(20_000) { shadowOf(Looper.getMainLooper()).idle(); printer.status?.message != null }
+            compose.waitForIdle()
+            compose.onNodeWithText("Filament ran out.").assertExists()
+            compose.onNodeWithText("Needs attention").assertExists()
+        } finally {
+            prusa.close()
+        }
+    }
 
     @Test
     fun choicesOfTheEarlierVersionAreCarriedOver() {

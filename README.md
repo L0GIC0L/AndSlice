@@ -1,8 +1,8 @@
 # AndSlice
 
 A 3D model slicer for Android, tuned for the **Anycubic Kobra 3** and the Kobra 3 Combo with the ACE Pro, and
-ready for about 260 other printers. It prints and controls printers over Wi-Fi through Moonraker (Rinkhals)
-or OctoPrint, with the printer's camera in the app.
+ready for about 260 other printers. It prints and controls printers over Wi-Fi through Moonraker (Rinkhals),
+OctoPrint or PrusaLink, with the printer's camera in the app.
 
 AndSlice runs PrusaSlicer's actual slicing engine on the phone. **libslic3r**
 (PrusaSlicer 2.9.6) generates the G-code, and PrusaSlicer's own G-code viewer
@@ -76,6 +76,8 @@ Android 12+ and light and dark themes.
 - **OctoPrint and Moonraker:** upload G-code or upload and start the print, then watch temperatures and
   progress and pause or cancel the job. The app finds out which server it is talking to; a Kobra 3 running
   Rinkhals only needs its IP address.
+- **PrusaLink:** the same for Prusa's own printers: send prints, follow, pause and cancel them, and print or delete
+  the files on the printer's drive. Temperatures, moves and G-code stay with the printer's own screen
 - **Printer control:** live camera (MJPEG or snapshots), temperatures and preheat, homing, jogging X/Y/Z,
   fan and motors, a G-code console and an emergency stop. The camera can also show a picture every 2 s or
   stay off until tapped (App settings → Printing), as a live stream can use several GB an hour
@@ -143,13 +145,16 @@ RepRapFirmware) and direct drive or Bowden. Their start and end G-code can be ed
 Each vendor's profiles are loaded when one of its printers is added; a large vendor such as Prusa takes a few
 seconds.
 
-### Over Wi-Fi with Rinkhals, Moonraker or OctoPrint
+### Over Wi-Fi with Rinkhals, Moonraker, OctoPrint or PrusaLink
 
 1. Open **Printer** (printer icon in the top bar).
    - **Rinkhals / Moonraker:** enter the printer's IP address. No API key is needed. If Moonraker is not on
      port 80, the app also tries its own port 7125.
    - **OctoPrint:** tap **Find** or enter the address (for example `http://octopi.local`), and paste an API key
      from OctoPrint's **Settings → Application Keys**.
+   - **PrusaLink:** enter the printer's address and, as the key, the password the printer shows under
+     **Settings → Network → PrusaLink**. For another user name than `maker`, enter
+     `name:password`. A PrusaLink API key works too.
 2. Tap **Test**, then **Save**.
 3. After slicing, tap **Print** in the preview and choose **Upload and print** or **Upload only**.
 
@@ -299,7 +304,7 @@ PrusaSlicer's sources are used unmodified apart from seven small patches in `pat
   makes exporting the G-code slower.
 - 64-bit devices only.
 - Network printing to the Kobra 3 needs Moonraker (for example through Rinkhals) or OctoPrint. Anycubic's own
-  cloud and LAN protocol are not supported, nor PrusaLink or Bambu printers' own protocols.
+  cloud and LAN protocol are not supported, nor Bambu printers' own protocols.
 - The camera view plays MJPEG streams and JPEG snapshots, not WebRTC or HLS camera services.
 
 ## License

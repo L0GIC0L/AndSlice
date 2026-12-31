@@ -260,7 +260,7 @@ fun AndSliceApp(vm: SlicerViewModel, printer: PrinterViewModel, prefs: Preferenc
                 }
                 Screen.PrinterWeb -> {
                     LaunchedEffect(printer.activeId) { printer.findWebInterface() }
-                    PrinterWebScreen(printer.webUrl, printer.webError, onClose = { screen = Screen.Printer })
+                    PrinterWebScreen(printer.webUrl, printer.webError, printer.apiKey, onClose = { screen = Screen.Printer })
                 }
                 else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                     // Tablets and unfolded foldables get a navigation rail and a side panel, phones a navigation bar.

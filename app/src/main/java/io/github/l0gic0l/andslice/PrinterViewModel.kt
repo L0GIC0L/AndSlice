@@ -40,7 +40,7 @@ import java.io.File
 import kotlin.math.abs
 
 /**
- * The saved printers, and the active one's connection (OctoPrint or Moonraker):
+ * The saved printers, and the active one's connection (OctoPrint, Moonraker or PrusaLink):
  * live status, camera, uploads, job and machine control.
  */
 class PrinterViewModel(app: Application) : AndroidViewModel(app) {
@@ -56,6 +56,8 @@ class PrinterViewModel(app: Application) : AndroidViewModel(app) {
 
     var version by mutableStateOf<OctoPrintVersion?>(null); private set
     var status by mutableStateOf<PrinterStatus?>(null); private set
+    /** False for a printer that takes prints, but no temperatures, moves or G-code. */
+    var remoteControl by mutableStateOf(true); private set
     var webcam by mutableStateOf<Webcam?>(null); private set
     /** Why the last status request failed, or null when it worked. */
     var connectionError by mutableStateOf<String?>(null); private set
@@ -100,6 +102,7 @@ class PrinterViewModel(app: Application) : AndroidViewModel(app) {
     private fun resetConnection() {
         host = null
         version = null
+        remoteControl = true
         status = null
         webcam = null
         connectionError = null
@@ -236,6 +239,7 @@ class PrinterViewModel(app: Application) : AndroidViewModel(app) {
             val c = client()
             if (version == null) {
                 version = c.version()
+                remoteControl = c.remoteControl
                 macros = optional { c.macros() }
                 temperatures = optional { c.temperatureHistory() }
             }
@@ -373,7 +377,7 @@ class PrinterViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun printFile(path: String) = command("Starting ${path.substringAfterLast('/')}…") {
+    fun printFile(path: String, name: String = path.substringAfterLast('/')) = command("Starting $name…") {
         followPrint()
         try {
             client().printFile(path)

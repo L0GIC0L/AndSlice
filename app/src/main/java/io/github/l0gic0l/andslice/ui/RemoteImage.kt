@@ -13,10 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import io.github.l0gic0l.andslice.octoprint.PrinterAuth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
 
 /** Small images from the printer, such as G-code thumbnails, kept while the app runs. */
 private val cache = LruCache<String, ImageBitmap>(64)
@@ -29,11 +28,7 @@ fun RemoteImage(url: String?, apiKey: String, modifier: Modifier = Modifier, pla
         if (url == null || image != null) return@LaunchedEffect
         image = withContext(Dispatchers.IO) {
             try {
-                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5_000
-                    readTimeout = 10_000
-                    if (apiKey.isNotEmpty()) setRequestProperty("X-Api-Key", apiKey)
-                }
+                val connection = PrinterAuth.open(url, apiKey)
                 try {
                     if (connection.responseCode !in 200..299) return@withContext null
                     val bytes = connection.inputStream.use { it.readBytes() }

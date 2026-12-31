@@ -4,7 +4,7 @@ import java.net.URLEncoder
 
 /** A G-code file stored on the printer. */
 data class PrinterFile(
-    /** Path on the printer, relative to its G-code folder. */
+    /** Path on the printer, relative to its G-code folder; with PrusaLink it starts with the storage. */
     val path: String,
     val size: Long,
     /** Last change, in seconds since 1970. */
@@ -15,8 +15,10 @@ data class PrinterFile(
     val thumbnailUrl: String? = null,
     /** Whether the estimate and thumbnail were looked up; Moonraker sends them per file. */
     val detailed: Boolean = false,
+    /** The full name, where the path has a short one ("BRACKE~1.GCO"). */
+    val displayName: String? = null,
 ) {
-    val name: String get() = path.substringAfterLast('/')
+    val name: String get() = displayName ?: path.substringAfterLast('/')
 }
 
 /** A print from the server's history. */

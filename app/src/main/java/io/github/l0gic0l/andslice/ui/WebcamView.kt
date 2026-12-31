@@ -37,6 +37,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.l0gic0l.andslice.octoprint.MjpegReader
+import io.github.l0gic0l.andslice.octoprint.PrinterAuth
 import io.github.l0gic0l.andslice.octoprint.Webcam
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -44,8 +45,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
 
 /** What the printer screen shows of the camera; App settings → Printing → Camera. */
 object CameraMode {
@@ -160,15 +159,8 @@ private fun NoCamera(text: String) {
     }
 }
 
-private fun open(url: String, apiKey: String): HttpURLConnection =
-    (URL(url).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 5_000
-        readTimeout = 10_000
-        if (apiKey.isNotEmpty()) setRequestProperty("X-Api-Key", apiKey)
-    }
-
 private suspend fun streamFrames(url: String, apiKey: String, onFrame: (ImageBitmap) -> Unit) {
-    val connection = open(url, apiKey)
+    val connection = PrinterAuth.open(url, apiKey)
     // Blocking reads do not notice cancellation; closing the connection ends them.
     val job = currentCoroutineContext()[kotlinx.coroutines.Job]
     val handle = job?.invokeOnCompletion { connection.disconnect() }
@@ -196,7 +188,7 @@ private suspend fun streamFrames(url: String, apiKey: String, onFrame: (ImageBit
 private suspend fun snapshotLoop(url: String, apiKey: String, onFrame: (ImageBitmap) -> Unit) {
     while (true) {
         currentCoroutineContext().ensureActive()
-        val connection = open(url, apiKey)
+        val connection = PrinterAuth.open(url, apiKey)
         try {
             if (connection.responseCode !in 200..299) throw IllegalStateException("HTTP ${connection.responseCode}")
             decode(connection.inputStream.readBytes())?.asImageBitmap()?.let(onFrame)

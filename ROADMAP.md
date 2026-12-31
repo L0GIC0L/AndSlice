@@ -5,17 +5,17 @@ something turns out to be slow, ugly or wrong on a real phone or printer.
 
 ## Done
 
+- **0.6.0** PrusaLink: send prints to Prusa's own printers and follow them.
 - **0.5.0** Skip an object of a running print (Klipper). Spools with what is left on each, and a warning when one will not
   last for a print.
 - **0.4.0** Tune a running print: speed, flow, fan and nozzle height. Temperature graph. Buttons for the printer's macros.
 
 ## Next
 
-- **PrusaLink:** send prints to Prusa's own printers and follow them.
+- Pause or change the filament at a layer, chosen in the preview.
 
 ## Later
 
-- Pause or change the filament at a layer, chosen in the preview.
 - Keep plates as projects: a list with pictures, to open and print again.
 - Text on a model, raised or sunk.
 - Printers on the plate side by side: one print sent to several of them.
@@ -24,6 +24,7 @@ something turns out to be slow, ugly or wrong on a real phone or printer.
 ## Maybe
 
 - Bambu printers in LAN mode.
+- Temperatures and moves through PrusaLink on a Raspberry Pi, which offers them for older Prusa printers.
 - Files from Printables and other model sites, by sharing a link to the app.
 
 ## Needs a real printer

@@ -362,7 +362,7 @@ private fun ConnectionFields(url: String, onUrl: (String) -> Unit, key: String, 
     TitledCard(Icons.Default.Wifi, "Network (optional)") {
         OutlinedTextField(
             url, onUrl,
-            label = { Text("OctoPrint or Moonraker address") },
+            label = { Text("Address of the printer or its server") },
             placeholder = { Text("192.168.1.50") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
@@ -370,7 +370,7 @@ private fun ConnectionFields(url: String, onUrl: (String) -> Unit, key: String, 
         )
         OutlinedTextField(
             key, onKey,
-            label = { Text("API key (OctoPrint)") },
+            label = { Text("API key or password") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )

@@ -5,6 +5,7 @@ import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.l0gic0l.andslice.PreferencesViewModel
 import io.github.l0gic0l.andslice.PrinterViewModel
@@ -169,10 +171,19 @@ class WholeAppTest {
                 200 to """{"result":{"extruder":{"temperatures":$hotend,"targets":${hotend.indices.map { if (it < 30) 0 else 220 }}},
                     "heater_bed":{"temperatures":$bed,"targets":${bed.map { 60 }}}}}"""
             }
-            r.path == "/printer/objects/list" -> 200 to """{"result":{"objects":["gcode_macro LOAD_FILAMENT","gcode_macro CLEAN_NOZZLE"]}}"""
+            r.path == "/printer/objects/list" -> 200 to """{"result":{"objects":["exclude_object","gcode_macro LOAD_FILAMENT","gcode_macro CLEAN_NOZZLE"]}}"""
             r.path.startsWith("/printer/objects/query?gcode_move") -> {
                 val speed = scripts.lastOrNull { it.startsWith("M220") }?.substringAfter('S')?.toInt() ?: 100
                 200 to """{"result":{"status":{"gcode_move":{"speed_factor":${speed / 100.0},"extrude_factor":1.0,"homing_origin":[0,0,-0.02,0]},"fan":{"speed":1.0}}}}"""
+            }
+            r.path == "/printer/objects/query?exclude_object" -> {
+                val skipped = synchronized(scripts) { scripts.filter { it.startsWith("EXCLUDE") }.map { "\"" + it.substringAfter('=') + "\"" } }
+                fun box(name: String, x: Int, y: Int, w: Int, h: Int) =
+                    """{"name":"$name","polygon":[[$x,$y],[${x + w},$y],[${x + w},${y + h / 2}],[${x + w / 2},${y + h}],[$x,${y + h}]]}"""
+                val objects = listOf(
+                    box("BRACKET_STL_ID_0_COPY_0", 40, 40, 60, 40), box("BRACKET_STL_ID_0_COPY_1", 40, 100, 60, 40), box("3DBENCHY_STL_ID_1_COPY_0", 130, 60, 40, 70),
+                )
+                200 to """{"result":{"status":{"exclude_object":{"objects":$objects,"excluded_objects":$skipped,"current_object":"BRACKET_STL_ID_0_COPY_0"}}}}"""
             }
             r.path.startsWith("/printer/objects/query") -> 200 to """{"result":{"status":{"print_stats":{"state":"printing","filename":"bracket.gcode","print_duration":600},
                 "virtual_sdcard":{"progress":0.4},"extruder":{"temperature":219.8,"target":220},"heater_bed":{"temperature":60.0,"target":60}}}}"""
@@ -202,12 +213,24 @@ class WholeAppTest {
             assertEquals(setOf("M220 S115", "SET_GCODE_OFFSET Z_ADJUST=-0.020 MOVE=1"), scripts.toSet())
             picture("tuning")
 
-            // A macro asks first while the printer prints.
-            compose.onNodeWithText("Clean nozzle").performScrollTo().performClick()
+            // One object is left out, after asking.
+            assertEquals(3, printer.plateObjects.size)
+            compose.onNodeWithText("BRACKET, copy 2").performScrollTo().performClick()
             compose.waitForIdle()
             assertEquals(2, scripts.size)
+            compose.onNodeWithText("Skip").performClick()
+            until { printer.plateObjects.any { it.skipped } }
+            assertEquals("EXCLUDE_OBJECT NAME=BRACKET_STL_ID_0_COPY_1", scripts.last())
+            compose.onNodeWithText("Skipped").performScrollTo().assertIsDisplayed()
+            picture("objects")
+
+            // A macro asks first while the printer prints.
+            compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Clean nozzle"))
+            compose.onNodeWithText("Clean nozzle").performScrollTo().performClick()
+            compose.waitForIdle()
+            assertEquals(3, scripts.size)
             compose.onNodeWithText("Run").performClick()
-            until { synchronized(scripts) { scripts.size } == 3 }
+            until { synchronized(scripts) { scripts.size } == 4 }
             assertEquals("CLEAN_NOZZLE", scripts.last())
         } finally {
             klipper.close()

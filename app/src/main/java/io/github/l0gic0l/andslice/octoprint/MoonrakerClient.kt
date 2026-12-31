@@ -211,6 +211,24 @@ class MoonrakerClient(baseUrl: String, apiKey: String) : PrinterHost {
 
     override suspend fun moveZOffset(mm: Double) = sendGcode("SET_GCODE_OFFSET Z_ADJUST=${"%.3f".format(Locale.US, mm)} MOVE=1")
 
+    /** Whether Klipper has `[exclude_object]`; only asked for if so, since Anycubic's firmware can fail on unknown objects. */
+    private var knowsObjects: Boolean? = null
+
+    override suspend fun plateObjects(): List<PlateObject> = withContext(Dispatchers.IO) {
+        val known = knowsObjects ?: ("exclude_object" in printerObjects()).also { knowsObjects = it }
+        if (!known) return@withContext emptyList()
+        val response = http.execute("GET", "/printer/objects/query?exclude_object")
+        if (response.code !in 200..299) return@withContext emptyList()
+        result(response).optJSONObject("status")?.optJSONObject("exclude_object")?.let(PlateObject::fromKlipper).orEmpty()
+    }
+
+    override suspend fun skipObject(name: String) = sendGcode("EXCLUDE_OBJECT NAME=$name")
+
+    private fun printerObjects(): List<String> {
+        val objects = result(http.request("GET", "/printer/objects/list")).optJSONArray("objects") ?: return emptyList()
+        return (0 until objects.length()).map { objects.optString(it) }
+    }
+
     /** Moonraker keeps a reading per second, up to now, without the times. */
     override suspend fun temperatureHistory(): List<TemperatureSample> = withContext(Dispatchers.IO) {
         val response = http.execute("GET", "/server/temperature_store")
@@ -232,8 +250,7 @@ class MoonrakerClient(baseUrl: String, apiKey: String) : PrinterHost {
     }
 
     override suspend fun macros(): List<PrinterMacro> = withContext(Dispatchers.IO) {
-        val objects = result(http.request("GET", "/printer/objects/list")).optJSONArray("objects") ?: return@withContext emptyList()
-        macrosOf((0 until objects.length()).map { objects.optString(it) })
+        macrosOf(printerObjects())
     }
 
     override suspend fun home() = sendGcode("G28")

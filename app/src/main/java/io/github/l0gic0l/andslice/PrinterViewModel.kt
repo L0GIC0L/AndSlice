@@ -15,6 +15,7 @@ import io.github.l0gic0l.andslice.octoprint.Heater
 import io.github.l0gic0l.andslice.octoprint.OctoPrintClient
 import io.github.l0gic0l.andslice.octoprint.OctoPrintException
 import io.github.l0gic0l.andslice.octoprint.OctoPrintVersion
+import io.github.l0gic0l.andslice.octoprint.PlateObject
 import io.github.l0gic0l.andslice.octoprint.PrintRecord
 import io.github.l0gic0l.andslice.octoprint.PrintTuning
 import io.github.l0gic0l.andslice.octoprint.PrinterFile
@@ -105,6 +106,7 @@ class PrinterViewModel(app: Application) : AndroidViewModel(app) {
         testResult = null
         temperatures = emptyList()
         macros = emptyList()
+        plateObjects = emptyList()
         endTuning()
         files = null
         history = emptyList()
@@ -242,7 +244,13 @@ class PrinterViewModel(app: Application) : AndroidViewModel(app) {
             status = s
             connectionError = null
             record(s)
-            if (s.printing || s.paused) refreshTuning(c) else endTuning()
+            if (s.printing || s.paused) {
+                refreshTuning(c)
+                plateObjects = optional { c.plateObjects() }
+            } else {
+                endTuning()
+                plateObjects = emptyList()
+            }
             // A print started elsewhere, such as on the printer's screen, gets a notification too.
             if (s.printing || s.paused) followPrint(s)
         } catch (e: OctoPrintException) {
@@ -479,6 +487,13 @@ class PrinterViewModel(app: Application) : AndroidViewModel(app) {
         tuningJobs[kind] = job
         job.start()
     }
+
+    // ------------------------------------------------------------------ objects of a running print
+
+    /** What is on the plate of the running print; empty when the printer does not tell the objects apart. */
+    var plateObjects by mutableStateOf<List<PlateObject>>(emptyList()); private set
+
+    fun skipObject(o: PlateObject) = command("Skipping ${o.label}…") { client().skipObject(o.name) }
 
     // ------------------------------------------------------------------ machine control
 

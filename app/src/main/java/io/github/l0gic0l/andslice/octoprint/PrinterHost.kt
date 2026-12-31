@@ -56,6 +56,11 @@ interface PrinterHost {
     /** Raises (or with a negative [mm], lowers) the nozzle for the rest of the print. */
     suspend fun moveZOffset(mm: Double)
 
+    /** The objects of the running print, one of which can be skipped; empty when the printer does not tell them apart. */
+    suspend fun plateObjects(): List<PlateObject> = emptyList()
+    /** Leaves out the rest of an object; the others go on. The printer cannot take it up again. */
+    suspend fun skipObject(name: String): Unit = throw OctoPrintException("This printer cannot skip an object.")
+
     /** The temperatures the server recorded before now, oldest first. */
     suspend fun temperatureHistory(): List<TemperatureSample> = emptyList()
     /** Commands stored on the server that make sense as a button. */

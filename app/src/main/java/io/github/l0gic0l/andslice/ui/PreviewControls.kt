@@ -288,6 +288,7 @@ fun PreviewBottomBar(vm: SlicerViewModel, printer: PrinterViewModel, onOpenPrint
                 Stat(Icons.Default.Scale, "Weight", String.format(Locale.US, "%.1f g", result.filamentGrams))
                 Stat(Icons.Default.Payments, "Cost", String.format(Locale.US, "%.2f", result.cost))
             }
+            SpoolForecast(vm)
             if (vm.resultStale) {
                 Text(
                     "The plate or settings changed since this slice.",
@@ -324,7 +325,7 @@ fun PreviewBottomBar(vm: SlicerViewModel, printer: PrinterViewModel, onOpenPrint
         }
     }
 
-    if (sending && file != null) SendToPrinterSheet(printer, file, onDismiss = { sending = false })
+    if (sending && file != null) SendToPrinterSheet(vm, printer, file, onDismiss = { sending = false })
 }
 
 @Composable
@@ -341,7 +342,7 @@ private fun Stat(icon: ImageVector, label: String, value: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SendToPrinterSheet(printer: PrinterViewModel, file: File, onDismiss: () -> Unit) {
+private fun SendToPrinterSheet(vm: SlicerViewModel, printer: PrinterViewModel, file: File, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
             Text("Send to printer", style = MaterialTheme.typography.titleLarge)
@@ -352,7 +353,7 @@ private fun SendToPrinterSheet(printer: PrinterViewModel, file: File, onDismiss:
             )
             Spacer(Modifier.size(8.dp))
             Button(
-                onClick = { printer.upload(file, print = true); onDismiss() },
+                onClick = { printer.upload(file, print = true, onSent = vm::countPrint); onDismiss() },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Default.Print, null, Modifier.size(18.dp))

@@ -214,6 +214,9 @@ fun PrinterScreen(
                 if (printer.tuning != null) {
                     item(key = "tuning") { Box(Modifier.animateItem().arriving(3)) { TuningCard(printer) } }
                 }
+                if (printer.plateObjects.size > 1) {
+                    item(key = "objects") { Box(Modifier.animateItem().arriving(3)) { ObjectsCard(printer) } }
+                }
                 if (printer.temperatures.size > 1) {
                     item(key = "temperatures") { Box(Modifier.animateItem().arriving(3)) { TemperatureCard(printer.temperatures) } }
                 }

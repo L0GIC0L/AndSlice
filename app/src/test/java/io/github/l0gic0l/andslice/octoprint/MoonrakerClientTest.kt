@@ -47,6 +47,10 @@ private class FakeMoonraker {
         r.path == "/server/temperature_store" -> 200 to """{"result":{
             "extruder":{"temperatures":[20.0,21.5,23.0],"targets":[0.0,220.0,220.0],"powers":[0,1,1]},
             "heater_bed":{"temperatures":[19.0,20.0],"targets":[60.0,60.0]},"temperature_sensor mcu":{"temperatures":[40.0]}}}"""
+        r.path == "/printer/objects/query?exclude_object" -> 200 to """{"result":{"eventtime":1.0,"status":{"exclude_object":{
+            "objects":[{"name":"BRACKET_STL_ID_0_COPY_0","center":[60,60],"polygon":[[50,50],[70,50],[70,70],[50,70]]},
+                {"name":"BRACKET_STL_ID_0_COPY_1"},{"name":"LEFT_PART"}],
+            "excluded_objects":["BRACKET_STL_ID_0_COPY_1"],"current_object":"LEFT_PART"}}}}"""
         r.path.startsWith("/printer/objects/query") -> 200 to """{"result":{"eventtime":1.0,"status":{
             "print_stats":{"state":"$state","filename":"benchy.gcode","print_duration":600.0},
             "virtual_sdcard":{"progress":0.4},
@@ -326,6 +330,29 @@ class MoonrakerClientTest {
         client.tuning()
         // It is asked for only once.
         assertEquals(1, server.requests.count { it.path.endsWith("&fan") })
+    }
+
+    @Test
+    fun skipsAnObject() = runBlocking {
+        server.objects = """["extruder","exclude_object"]"""
+        val client = MoonrakerClient(server.url, "")
+        val objects = client.plateObjects()
+        assertEquals(listOf("BRACKET", "BRACKET, copy 2", "LEFT PART"), objects.map { it.label })
+        assertEquals(listOf(false, true, false), objects.map { it.skipped })
+        assertEquals(listOf(false, false, true), objects.map { it.current })
+        assertEquals(listOf(4, 0, 0), objects.map { it.outline.size })
+        assertEquals(70f to 50f, objects[0].outline[1])
+        client.plateObjects()
+        assertEquals(1, server.requests.count { it.path == "/printer/objects/list" })
+        client.skipObject(objects[2].name)
+        assertEquals(listOf("EXCLUDE_OBJECT NAME=LEFT_PART"), scripts())
+    }
+
+    @Test
+    fun objectsAreNotAskedForWhereThePrinterHasNone() = runBlocking {
+        server.objects = """["extruder"]"""
+        assertEquals(emptyList<PlateObject>(), MoonrakerClient(server.url, "").plateObjects())
+        assertTrue(server.requests.none { "query" in it.path })
     }
 
     @Test

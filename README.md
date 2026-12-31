@@ -81,6 +81,11 @@ Android 12+ and light and dark themes.
   stay off until tapped (App settings → Printing), as a live stream can use several GB an hour
 - **Tuning a print:** speed, flow, fan and nozzle height while it runs, a graph of both temperatures over the
   last ten minutes, and buttons for Klipper's macros or OctoPrint's custom controls
+- **Skipping an object:** when one part comes loose, tap it on a map of the plate; the printer leaves it out and
+  finishes the others. Needs Klipper with `[exclude_object]`, and G-code that names its objects: set
+  *Label objects* to *Firmware-specific*, or to *OctoPrint comments* with Moonraker's `enable_object_processing`
+- **Spools:** what is left on each spool, which slot it is in, what a print will take from it, and a warning when it
+  will not last. Prints started from the app are taken off by themselves
 - **Web interface:** the printer's Mainsail, Fluidd or OctoPrint page inside the app, or in the browser.
   For Rinkhals the app finds Mainsail on port 4409.
 - **Files on the printer:** the G-code stored on the printer with thumbnails and print times, to print again

@@ -1,0 +1,3 @@
+When one part of a plate comes loose, skip it: tap it on the printer page's new map of the plate, and the printer finishes the others. For Klipper printers that can exclude objects.
+
+Keep track of your spools: tap a filament to add the spool that is loaded. AndSlice shows what is left on it, what a print will take, and warns when it will not last.

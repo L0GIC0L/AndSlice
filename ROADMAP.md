@@ -5,13 +5,12 @@ something turns out to be slow, ugly or wrong on a real phone or printer.
 
 ## Done
 
+- **0.5.0** Skip an object of a running print (Klipper). Spools with what is left on each, and a warning when one will not
+  last for a print.
 - **0.4.0** Tune a running print: speed, flow, fan and nozzle height. Temperature graph. Buttons for the printer's macros.
 
 ## Next
 
-- **Skip an object:** when one part of a plate comes loose, stop printing that one and finish the rest (Klipper).
-- **Spools:** a list of the filament spools, with what is left on each, what a print will use, and a warning when a
-  spool will not last.
 - **PrusaLink:** send prints to Prusa's own printers and follow them.
 
 ## Later

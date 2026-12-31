@@ -30,6 +30,8 @@ import io.github.l0gic0l.andslice.octoprint.FilamentSlot
 import io.github.l0gic0l.andslice.octoprint.FilamentSlots
 import io.github.l0gic0l.andslice.printers.PrinterStore
 import io.github.l0gic0l.andslice.printers.SavedPrinter
+import io.github.l0gic0l.andslice.printers.Spool
+import io.github.l0gic0l.andslice.printers.Spools
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -353,6 +355,34 @@ class SlicerViewModel(app: Application) : AndroidViewModel(app) {
         slotColors = slotColors.toMutableList().also { it[slot] = color }
         settingsChanged()
         syncSlots()
+    }
+
+    // ------------------------------------------------------------------ spools
+
+    val spools = Spools(app)
+    /** True once the sliced plate was taken off its spools. */
+    var spoolsCounted by mutableStateOf(false); private set
+
+    /** A spool of what is set for a slot. */
+    fun newSpool(slot: Int): Spool {
+        val preset = filaments.getOrElse(slot) { "" }
+        return Spool(name = preset.substringBefore(" @").removePrefix("Generic ").ifEmpty { "Filament" }, color = slotColors.getOrElse(slot) { "#808080" }, preset = preset)
+    }
+
+    /** Puts a spool into a slot, which takes on its color and profile; null leaves the slot without one. */
+    fun useSpool(slot: Int, spool: Spool?) {
+        spools.place(printer, slot, spool?.id)
+        if (spool == null) return
+        if (slotColors.getOrNull(slot) != spool.color) setSlotColor(slot, spool.color)
+        if (spool.preset != filaments.getOrNull(slot) && presets?.allFilaments?.contains(spool.preset) == true) selectFilament(slot, spool.preset)
+    }
+
+    /** Takes the sliced plate's filament off the spools in the slots. */
+    fun countPrint() {
+        val uses = result?.let { spools.uses(printer, it) }.orEmpty()
+        if (uses.isEmpty()) return
+        spools.take(uses)
+        spoolsCounted = true
     }
 
     private fun changePresets(print: String = this.print, filaments: List<String> = this.filaments, reset: PresetType) = launchEngine {
@@ -1413,6 +1443,7 @@ class SlicerViewModel(app: Application) : AndroidViewModel(app) {
             if (r.ok) {
                 result = r
                 resultStale = false
+                spoolsCounted = false
                 if (openPreview) mode = ViewMode.Preview
                 layerRange = 0..(r.layerZs.size - 1).coerceAtLeast(0)
                 moveFraction = 1f

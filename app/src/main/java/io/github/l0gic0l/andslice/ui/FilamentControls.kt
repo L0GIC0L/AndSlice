@@ -133,6 +133,7 @@ fun FilamentSheet(vm: SlicerViewModel, slot: Int, onDismiss: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            SpoolPicker(vm, slot)
             Text("Color", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 (FILAMENT_COLORS + color).distinct().forEach { c ->

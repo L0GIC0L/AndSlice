@@ -295,7 +295,7 @@ class PrinterViewModel(app: Application) : AndroidViewModel(app) {
         if (status?.let { it.printing || it.paused } == true) followPrint(status)
     }
 
-    fun upload(file: File, print: Boolean) {
+    fun upload(file: File, print: Boolean, onSent: () -> Unit = {}) {
         if (!configured || uploadProgress != null) return
         uploadProgress = 0f
         val name = active?.name ?: "the printer"
@@ -304,6 +304,7 @@ class PrinterViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 client().upload(file, print) { p -> uploadProgress = p }
+                onSent()
                 message = if (print) "Sent ${file.name} to $name and started the print." else "Uploaded ${file.name} to $name."
                 refreshStatus()
                 if (files != null) loadFiles()

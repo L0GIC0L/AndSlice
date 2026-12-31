@@ -236,4 +236,28 @@ class WholeAppTest {
             klipper.close()
         }
     }
+
+    @Test
+    fun aSpoolThatWillNotLast() {
+        open()
+        addModels()
+        // The dialog has a test of its own: a text field in a dialog never comes to rest under Robolectric.
+        val spool = vm.newSpool(0).copy(color = "#D32F2F", left = 20.0)
+        vm.spools.save(spool)
+        compose.onAllNodesWithContentDescription("Filament 1").onFirst().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("${spool.name} · 20 g").performClick()
+        compose.waitForIdle()
+        assertEquals("#D32F2F", vm.slotColors[0])
+        assertEquals(20.0, vm.spools.inSlot(vm.printer, 0)!!.left, 0.0)
+        compose.onNodeWithText("20 g of 1000 g left").assertIsDisplayed()
+        picture("spool-slot")
+        vm.slice(compose.activity)
+        until { vm.result != null && !vm.slicing }
+        picture("spool-short")
+        vm.countPrint()
+        compose.waitForIdle()
+        assertEquals(0.0, vm.spools.all.single().left, 0.0)
+        compose.onNodeWithText("Counted").assertIsDisplayed()
+    }
 }

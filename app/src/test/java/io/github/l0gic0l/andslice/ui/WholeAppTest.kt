@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.l0gic0l.andslice.PreferencesViewModel
 import io.github.l0gic0l.andslice.PrinterViewModel
@@ -26,6 +27,7 @@ import io.github.l0gic0l.andslice.octoprint.FakeHttpServer
 import io.github.l0gic0l.andslice.ui.theme.AppLook
 import java.io.File
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -155,5 +157,60 @@ class WholeAppTest {
         tab("Custom printer")
         compose.onAllNodesWithText("Custom printer").onFirst().assertIsDisplayed()
         picture("folded-custom")
+    }
+
+    /** A Klipper printer halfway through a print, after ten minutes of heating and printing. */
+    private fun klipper(scripts: MutableList<String>) = FakeHttpServer { r ->
+        when {
+            r.path == "/server/info" -> 200 to """{"result":{"klippy_state":"ready","moonraker_version":"v0.9.3","components":[]}}"""
+            r.path == "/server/temperature_store" -> {
+                val hotend = (0 until 600).map { (25 + it * 1.2).coerceAtMost(220.0) }
+                val bed = (0 until 600).map { (25 + it * 0.25).coerceAtMost(60.0) }
+                200 to """{"result":{"extruder":{"temperatures":$hotend,"targets":${hotend.indices.map { if (it < 30) 0 else 220 }}},
+                    "heater_bed":{"temperatures":$bed,"targets":${bed.map { 60 }}}}}"""
+            }
+            r.path == "/printer/objects/list" -> 200 to """{"result":{"objects":["gcode_macro LOAD_FILAMENT","gcode_macro CLEAN_NOZZLE"]}}"""
+            r.path.startsWith("/printer/objects/query?gcode_move") -> {
+                val speed = scripts.lastOrNull { it.startsWith("M220") }?.substringAfter('S')?.toInt() ?: 100
+                200 to """{"result":{"status":{"gcode_move":{"speed_factor":${speed / 100.0},"extrude_factor":1.0,"homing_origin":[0,0,-0.02,0]},"fan":{"speed":1.0}}}}"""
+            }
+            r.path.startsWith("/printer/objects/query") -> 200 to """{"result":{"status":{"print_stats":{"state":"printing","filename":"bracket.gcode","print_duration":600},
+                "virtual_sdcard":{"progress":0.4},"extruder":{"temperature":219.8,"target":220},"heater_bed":{"temperature":60.0,"target":60}}}}"""
+            r.path.startsWith("/printer/gcode/script?script=") -> {
+                synchronized(scripts) { scripts += java.net.URLDecoder.decode(r.path.substringAfter("script="), "UTF-8") }
+                200 to """{"result":"ok"}"""
+            }
+            else -> 404 to ""
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w841dp-h1100dp-xhdpi")
+    fun aRunningPrintIsTuned() {
+        val scripts = mutableListOf<String>()
+        val klipper = klipper(scripts)
+        try {
+            open()
+            tab("Printer")
+            printer.saveConnection(klipper.url, "")
+            until { printer.tuning != null && printer.macros.isNotEmpty() }
+            repeat(3) { compose.onNodeWithContentDescription("More speed").performClick() }
+            assertEquals(115, printer.tuning?.speedPercent)
+            compose.onNodeWithContentDescription("Lower the nozzle").performClick()
+            until { synchronized(scripts) { scripts.size } == 2 }
+            // Three taps are one command.
+            assertEquals(setOf("M220 S115", "SET_GCODE_OFFSET Z_ADJUST=-0.020 MOVE=1"), scripts.toSet())
+            picture("tuning")
+
+            // A macro asks first while the printer prints.
+            compose.onNodeWithText("Clean nozzle").performScrollTo().performClick()
+            compose.waitForIdle()
+            assertEquals(2, scripts.size)
+            compose.onNodeWithText("Run").performClick()
+            until { synchronized(scripts) { scripts.size } == 3 }
+            assertEquals("CLEAN_NOZZLE", scripts.last())
+        } finally {
+            klipper.close()
+        }
     }
 }

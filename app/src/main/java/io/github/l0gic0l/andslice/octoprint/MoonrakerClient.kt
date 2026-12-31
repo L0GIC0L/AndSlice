@@ -7,6 +7,8 @@ import org.json.JSONObject
 import java.io.File
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * Client for Moonraker's own API (Klipper printers, including the Kobra 3 with Rinkhals).
@@ -186,6 +188,53 @@ class MoonrakerClient(baseUrl: String, apiKey: String) : PrinterHost {
 
     override suspend fun setTemperature(heater: Heater, celsius: Int) =
         sendGcode(if (heater == Heater.Hotend) "M104 S$celsius" else "M140 S$celsius")
+
+    /** Printer objects that tell how a print is tuned; the fan is left out once the firmware failed on it. */
+    private var tuningObjects = "gcode_move&fan"
+
+    override suspend fun tuning(): PrintTuning? = withContext(Dispatchers.IO) {
+        var response = http.execute("GET", "/printer/objects/query?$tuningObjects")
+        if (response.code !in 200..299 && "&" in tuningObjects) {
+            tuningObjects = "gcode_move"
+            response = http.execute("GET", "/printer/objects/query?$tuningObjects")
+        }
+        if (response.code !in 200..299) return@withContext null
+        val status = result(response).optJSONObject("status") ?: return@withContext null
+        val move = status.optJSONObject("gcode_move")
+        PrintTuning(
+            speedPercent = move?.optNullableDouble("speed_factor")?.let { (it * 100).roundToInt() },
+            flowPercent = move?.optNullableDouble("extrude_factor")?.let { (it * 100).roundToInt() },
+            fanPercent = status.optJSONObject("fan")?.optNullableDouble("speed")?.let { (it * 100).roundToInt() },
+            zOffset = move?.optJSONArray("homing_origin")?.optDouble(2)?.takeUnless { it.isNaN() },
+        ).takeIf { it != PrintTuning() }
+    }
+
+    override suspend fun moveZOffset(mm: Double) = sendGcode("SET_GCODE_OFFSET Z_ADJUST=${"%.3f".format(Locale.US, mm)} MOVE=1")
+
+    /** Moonraker keeps a reading per second, up to now, without the times. */
+    override suspend fun temperatureHistory(): List<TemperatureSample> = withContext(Dispatchers.IO) {
+        val response = http.execute("GET", "/server/temperature_store")
+        if (response.code !in 200..299) return@withContext emptyList()
+        val store = result(response)
+        fun readings(name: String): List<Temperature> {
+            val sensor = store.optJSONObject(name)
+            val actual = sensor?.optJSONArray("temperatures") ?: return emptyList()
+            val targets = sensor.optJSONArray("targets")
+            return (0 until actual.length()).map { Temperature(actual.optDouble(it, 0.0), targets?.optDouble(it, 0.0) ?: 0.0) }
+        }
+        val hotend = readings("extruder")
+        val bed = readings("heater_bed")
+        val now = System.currentTimeMillis()
+        // Both end now; one may have been recorded for longer.
+        (maxOf(hotend.size, bed.size) downTo 1).map { ago ->
+            TemperatureSample(now - (ago - 1) * 1000L, hotend.getOrNull(hotend.size - ago), bed.getOrNull(bed.size - ago))
+        }
+    }
+
+    override suspend fun macros(): List<PrinterMacro> = withContext(Dispatchers.IO) {
+        val objects = result(http.request("GET", "/printer/objects/list")).optJSONArray("objects") ?: return@withContext emptyList()
+        macrosOf((0 until objects.length()).map { objects.optString(it) })
+    }
 
     override suspend fun home() = sendGcode("G28")
 

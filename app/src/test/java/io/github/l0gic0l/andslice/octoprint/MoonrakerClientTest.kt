@@ -26,6 +26,8 @@ private class FakeMoonraker {
     var objects = "[]"
     /** Body of a 400 answer to every G-code script, or null to accept them. */
     var scriptError: String? = null
+    /** Whether the firmware knows a fan object; it fails on the whole query if not, as Anycubic's can. */
+    var fan = true
 
     fun close() = server.close()
 
@@ -38,6 +40,13 @@ private class FakeMoonraker {
             "gate_filament_name":["PLA Matte","PLA","",""],"gate_color":["000000FF","E01B24FF","00000000","685BC7FF"]}}}}"""
         r.path == "/printer/objects/query?ace_instance_0" -> 200 to """{"result":{"eventtime":1.0,"status":{"ace_instance_0":{
             "slots":[{"index":0,"status":"ready","color":[104,91,199],"material":"PETG"},{"index":1,"status":"empty","color":[0,0,0],"material":""}]}}}}"""
+        r.path == "/printer/objects/query?gcode_move&fan" && !fan -> 400 to """{"error":{"message":"unknown object"}}"""
+        r.path.startsWith("/printer/objects/query?gcode_move") -> 200 to """{"result":{"eventtime":1.0,"status":{
+            "gcode_move":{"speed_factor":1.1,"extrude_factor":0.98,"homing_origin":[0.0,0.0,-0.04,0.0]}
+            ${if (r.path.endsWith("&fan")) ",\"fan\":{\"speed\":0.502,\"rpm\":null}" else ""}}}}"""
+        r.path == "/server/temperature_store" -> 200 to """{"result":{
+            "extruder":{"temperatures":[20.0,21.5,23.0],"targets":[0.0,220.0,220.0],"powers":[0,1,1]},
+            "heater_bed":{"temperatures":[19.0,20.0],"targets":[60.0,60.0]},"temperature_sensor mcu":{"temperatures":[40.0]}}}"""
         r.path.startsWith("/printer/objects/query") -> 200 to """{"result":{"eventtime":1.0,"status":{
             "print_stats":{"state":"$state","filename":"benchy.gcode","print_duration":600.0},
             "virtual_sdcard":{"progress":0.4},
@@ -293,5 +302,48 @@ class MoonrakerClientTest {
     fun emergencyStop() = runBlocking {
         MoonrakerClient(server.url, "").emergencyStop()
         assertTrue(server.requests.any { it.method == "POST" && it.path == "/printer/emergency_stop" })
+    }
+
+    private fun scripts() = server.requests.map { java.net.URLDecoder.decode(it.path, "UTF-8") }
+        .filter { it.startsWith("/printer/gcode/script?script=") }.map { it.substringAfter("script=") }
+
+    @Test
+    fun readsAndChangesHowAPrintIsTuned() = runBlocking {
+        val client = MoonrakerClient(server.url, "")
+        assertEquals(PrintTuning(110, 98, 50, -0.04), client.tuning())
+        client.setSpeed(120)
+        client.setFlow(95)
+        client.setFan(50)
+        client.moveZOffset(-0.02)
+        assertEquals(listOf("M220 S120", "M221 S95", "M106 S128", "SET_GCODE_OFFSET Z_ADJUST=-0.020 MOVE=1"), scripts())
+    }
+
+    @Test
+    fun tuningDoesWithoutAFanTheFirmwareFailsOn() = runBlocking {
+        server.fan = false
+        val client = MoonrakerClient(server.url, "")
+        assertEquals(PrintTuning(110, 98, null, -0.04), client.tuning())
+        client.tuning()
+        // It is asked for only once.
+        assertEquals(1, server.requests.count { it.path.endsWith("&fan") })
+    }
+
+    @Test
+    fun temperaturesEndNow() = runBlocking {
+        val samples = MoonrakerClient(server.url, "").temperatureHistory()
+        assertEquals(listOf(20.0, 21.5, 23.0), samples.map { it.hotend?.actual })
+        assertEquals(listOf(null, 19.0, 20.0), samples.map { it.bed?.actual })
+        assertEquals(220.0, samples[1].hotend!!.target, 0.0)
+        assertEquals(1000L, samples[2].timeMs - samples[1].timeMs)
+        assertTrue(System.currentTimeMillis() - samples[2].timeMs < 5_000)
+    }
+
+    @Test
+    fun macrosLeaveOutTheOnesWithoutUseAsAButton() = runBlocking {
+        server.objects = """["extruder","gcode_macro LOAD_FILAMENT","gcode_macro _HIDDEN","gcode_macro PAUSE","gcode_macro T0",
+            "gcode_macro M600","gcode_macro Purge line","gcode_macro START_PRINT","heater_bed"]"""
+        val macros = MoonrakerClient(server.url, "").macros()
+        assertEquals(listOf("Load filament", "Purge line"), macros.map { it.label })
+        assertEquals("LOAD_FILAMENT", macros[0].script)
     }
 }

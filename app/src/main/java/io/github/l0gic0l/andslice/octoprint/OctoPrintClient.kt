@@ -6,6 +6,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
+import java.util.Locale
 
 /** Failure talking to the print server, with a message meant for the user. */
 class OctoPrintException(message: String, cause: Throwable? = null) : Exception(message, cause)
@@ -139,6 +140,46 @@ class OctoPrintClient(baseUrl: String, apiKey: String) : PrinterHost {
     override suspend fun setTemperature(heater: Heater, celsius: Int) = when (heater) {
         Heater.Hotend -> post("/api/printer/tool", JSONObject().put("command", "target").put("targets", JSONObject().put("tool0", celsius)))
         Heater.Bed -> post("/api/printer/bed", JSONObject().put("command", "target").put("target", celsius))
+    }
+
+    /** OctoPrint passes changes on, but does not report them. */
+    override suspend fun tuning() = PrintTuning()
+
+    override suspend fun setSpeed(percent: Int) =
+        post("/api/printer/printhead", JSONObject().put("command", "feedrate").put("factor", percent))
+
+    override suspend fun setFlow(percent: Int) =
+        post("/api/printer/tool", JSONObject().put("command", "flowrate").put("factor", percent))
+
+    /** Marlin's babystepping. */
+    override suspend fun moveZOffset(mm: Double) = sendGcode("M290 Z${"%.3f".format(Locale.US, mm)}")
+
+    override suspend fun temperatureHistory(): List<TemperatureSample> = withContext(Dispatchers.IO) {
+        val response = http.execute("GET", "/api/printer?history=true&limit=300")
+        if (response.code !in 200..299) return@withContext emptyList()
+        val history = JSONObject(response.body).optJSONObject("temperature")?.optJSONArray("history") ?: return@withContext emptyList()
+        (0 until history.length()).map { history.getJSONObject(it) }.map {
+            TemperatureSample(it.optLong("time") * 1000, it.optJSONObject("tool0")?.toTemperature(), it.optJSONObject("bed")?.toTemperature())
+        }.sortedBy { it.timeMs }
+    }
+
+    /** The custom controls that send plain commands; those that ask for input or run scripts are left out. */
+    override suspend fun macros(): List<PrinterMacro> = withContext(Dispatchers.IO) {
+        val out = mutableListOf<PrinterMacro>()
+        fun collect(controls: JSONArray?) {
+            for (i in 0 until (controls?.length() ?: 0)) {
+                val c = controls!!.optJSONObject(i) ?: continue
+                collect(c.optJSONArray("children"))
+                if (c.has("input") || c.has("script") || c.has("javascript")) continue
+                val lines = c.optJSONArray("commands")?.let { a -> (0 until a.length()).map { a.optString(it) } }
+                    ?: listOfNotNull(c.optString("command").takeIf { it.isNotBlank() })
+                val name = c.optString("name")
+                if (lines.isNotEmpty() && name.isNotBlank()) out += PrinterMacro(name, lines.joinToString("\n"))
+            }
+        }
+        val response = http.execute("GET", "/api/printer/command/custom")
+        if (response.code in 200..299) collect(JSONObject(response.body).optJSONArray("controls"))
+        out
     }
 
     override suspend fun home() =

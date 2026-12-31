@@ -16,20 +16,27 @@ import io.github.l0gic0l.andslice.octoprint.OctoPrintClient
 import io.github.l0gic0l.andslice.octoprint.OctoPrintException
 import io.github.l0gic0l.andslice.octoprint.OctoPrintVersion
 import io.github.l0gic0l.andslice.octoprint.PrintRecord
+import io.github.l0gic0l.andslice.octoprint.PrintTuning
 import io.github.l0gic0l.andslice.octoprint.PrinterFile
 import io.github.l0gic0l.andslice.octoprint.PrinterHost
+import io.github.l0gic0l.andslice.octoprint.PrinterMacro
 import io.github.l0gic0l.andslice.octoprint.PrinterStatus
+import io.github.l0gic0l.andslice.octoprint.TemperatureSample
 import io.github.l0gic0l.andslice.octoprint.Webcam
 import io.github.l0gic0l.andslice.octoprint.discoverOctoPrint
 import io.github.l0gic0l.andslice.monitor.PrintMonitorService
 import io.github.l0gic0l.andslice.printers.PrinterStore
 import io.github.l0gic0l.andslice.printers.SavedPrinter
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import kotlin.math.abs
 
 /**
  * The saved printers, and the active one's connection (OctoPrint or Moonraker):
@@ -96,6 +103,9 @@ class PrinterViewModel(app: Application) : AndroidViewModel(app) {
         webcam = null
         connectionError = null
         testResult = null
+        temperatures = emptyList()
+        macros = emptyList()
+        endTuning()
         files = null
         history = emptyList()
         filesError = null
@@ -222,11 +232,17 @@ class PrinterViewModel(app: Application) : AndroidViewModel(app) {
         if (!configured) return
         try {
             val c = client()
-            if (version == null) version = c.version()
+            if (version == null) {
+                version = c.version()
+                macros = optional { c.macros() }
+                temperatures = optional { c.temperatureHistory() }
+            }
             if (webcam == null) webcam = findWebcam(c)
             val s = c.status()
             status = s
             connectionError = null
+            record(s)
+            if (s.printing || s.paused) refreshTuning(c) else endTuning()
             // A print started elsewhere, such as on the printer's screen, gets a notification too.
             if (s.printing || s.paused) followPrint(s)
         } catch (e: OctoPrintException) {
@@ -364,6 +380,106 @@ class PrinterViewModel(app: Application) : AndroidViewModel(app) {
         message = "Deleted ${file.name}."
     }
 
+    // ------------------------------------------------------------------ temperatures and macros
+
+    /** Readings of the last minutes, oldest first. */
+    var temperatures by mutableStateOf<List<TemperatureSample>>(emptyList()); private set
+    var macros by mutableStateOf<List<PrinterMacro>>(emptyList()); private set
+
+    private fun record(s: PrinterStatus) {
+        if (s.hotend == null && s.bed == null) return
+        val now = System.currentTimeMillis()
+        temperatures = temperatures.filter { it.timeMs in now - TEMPERATURE_SPAN_MS..now } + TemperatureSample(now, s.hotend, s.bed)
+    }
+
+    /** What the app can do without: a server that does not offer it is no failure. */
+    private suspend fun <T> optional(block: suspend () -> List<T>): List<T> = try {
+        block()
+    } catch (e: OctoPrintException) {
+        emptyList()
+    }
+
+    fun runMacro(macro: PrinterMacro) = command("${macro.label}…") { client().sendGcode(macro.script) }
+
+    // ------------------------------------------------------------------ tuning a running print
+
+    enum class Tune { Speed, Flow, Fan, Height }
+
+    /**
+     * How the running print is tuned; null when nothing prints. What the server does not report starts from
+     * the sliced values and follows the changes made here.
+     */
+    var tuning by mutableStateOf<PrintTuning?>(null); private set
+    /** False when the values are only what was set here. */
+    var tuningReported by mutableStateOf(false); private set
+
+    private val tuningJobs = mutableMapOf<Tune, Job>()
+    private var heightToSend = 0.0
+
+    private fun endTuning() {
+        tuningJobs.values.forEach { it.cancel() }
+        tuningJobs.clear()
+        heightToSend = 0.0
+        tuning = null
+    }
+
+    private suspend fun refreshTuning(c: PrinterHost) {
+        // A change that is still on its way would jump back.
+        if (tuningJobs.isNotEmpty()) return
+        val now = c.tuning()
+        if (tuningJobs.isNotEmpty() || host !== c) return
+        tuningReported = now != null && now != PrintTuning()
+        tuning = if (now == null || tuningReported) now else tuning ?: PrintTuning(100, 100, null, 0.0)
+    }
+
+    fun setTuning(kind: Tune, percent: Int) {
+        val t = tuning ?: return
+        tuning = when (kind) {
+            Tune.Speed -> t.copy(speedPercent = percent)
+            Tune.Flow -> t.copy(flowPercent = percent)
+            else -> t.copy(fanPercent = percent)
+        }
+        sendTuning(kind) {
+            when (kind) {
+                Tune.Speed -> it.setSpeed(percent)
+                Tune.Flow -> it.setFlow(percent)
+                else -> it.setFan(percent)
+            }
+        }
+    }
+
+    /** Moves the nozzle up, or with a negative [mm] down, for the rest of the print. */
+    fun adjustHeight(mm: Double) {
+        val t = tuning ?: return
+        tuning = t.copy(zOffset = (t.zOffset ?: 0.0) + mm)
+        heightToSend += mm
+        sendTuning(Tune.Height) {
+            val move = heightToSend
+            heightToSend = 0.0
+            // Taps up and down that cancel out leave rounding only.
+            if (abs(move) > 0.0005) it.moveZOffset(move)
+        }
+    }
+
+    /** Several taps in a row become one command. */
+    private fun sendTuning(kind: Tune, send: suspend (PrinterHost) -> Unit) {
+        tuningJobs.remove(kind)?.cancel()
+        lateinit var job: Job
+        job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            delay(TUNING_DELAY_MS)
+            try {
+                // A tap in the meantime must not lose a command that is half sent.
+                withContext(NonCancellable) { send(client()) }
+            } catch (e: OctoPrintException) {
+                message = e.message
+            } finally {
+                if (tuningJobs[kind] === job) tuningJobs.remove(kind)
+            }
+        }
+        tuningJobs[kind] = job
+        job.start()
+    }
+
     // ------------------------------------------------------------------ machine control
 
     fun setTemperature(heater: Heater, celsius: Int) = command { client().setTemperature(heater, celsius) }
@@ -417,5 +533,10 @@ class PrinterViewModel(app: Application) : AndroidViewModel(app) {
             discovering = false
             if (discovered.isEmpty()) message = "No OctoPrint found on this network. Enter the printer's address instead."
         }
+    }
+
+    companion object {
+        const val TEMPERATURE_SPAN_MS = 10 * 60_000L
+        private const val TUNING_DELAY_MS = 500L
     }
 }

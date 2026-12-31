@@ -47,6 +47,20 @@ interface PrinterHost {
     /** The printer's camera as the server knows it, or null. */
     suspend fun webcam(): Webcam?
     suspend fun setTemperature(heater: Heater, celsius: Int)
+
+    /** How the running print is tuned, or null when it cannot be. */
+    suspend fun tuning(): PrintTuning? = null
+    suspend fun setSpeed(percent: Int) = sendGcode("M220 S$percent")
+    suspend fun setFlow(percent: Int) = sendGcode("M221 S$percent")
+    suspend fun setFan(percent: Int) = sendGcode("M106 S${(percent * 255 + 50) / 100}")
+    /** Raises (or with a negative [mm], lowers) the nozzle for the rest of the print. */
+    suspend fun moveZOffset(mm: Double)
+
+    /** The temperatures the server recorded before now, oldest first. */
+    suspend fun temperatureHistory(): List<TemperatureSample> = emptyList()
+    /** Commands stored on the server that make sense as a button. */
+    suspend fun macros(): List<PrinterMacro> = emptyList()
+
     suspend fun home()
     /** Relative move of the print head in mm. */
     suspend fun jog(x: Double = 0.0, y: Double = 0.0, z: Double = 0.0)

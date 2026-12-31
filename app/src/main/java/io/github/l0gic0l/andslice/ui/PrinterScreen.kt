@@ -211,8 +211,17 @@ fun PrinterScreen(
                 printer.status?.takeIf { it.fileName != null }?.let { status ->
                     item(key = "job") { Box(Modifier.animateItem().arriving(2)) { JobCard(printer, status) } }
                 }
+                if (printer.tuning != null) {
+                    item(key = "tuning") { Box(Modifier.animateItem().arriving(3)) { TuningCard(printer) } }
+                }
+                if (printer.temperatures.size > 1) {
+                    item(key = "temperatures") { Box(Modifier.animateItem().arriving(3)) { TemperatureCard(printer.temperatures) } }
+                }
                 item(key = "files") { Box(Modifier.animateItem().arriving(3)) { PrinterFilesCard(printer) } }
                 item(key = "motion") { Box(Modifier.animateItem().arriving(4)) { MotionCard(printer) } }
+                if (printer.macros.isNotEmpty()) {
+                    item(key = "macros") { Box(Modifier.animateItem().arriving(5)) { MacrosCard(printer) } }
+                }
                 item(key = "console") { Box(Modifier.animateItem().arriving(5)) { ConsoleCard(printer) } }
                 item(key = "info") { Box(Modifier.animateItem().arriving(6)) { PrinterInfoCard(printer, active, onRemove = { onRemovePrinter(active) }) } }
             }

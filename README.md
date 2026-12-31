@@ -79,6 +79,8 @@ Android 12+ and light and dark themes.
 - **Printer control:** live camera (MJPEG or snapshots), temperatures and preheat, homing, jogging X/Y/Z,
   fan and motors, a G-code console and an emergency stop. The camera can also show a picture every 2 s or
   stay off until tapped (App settings → Printing), as a live stream can use several GB an hour
+- **Tuning a print:** speed, flow, fan and nozzle height while it runs, a graph of both temperatures over the
+  last ten minutes, and buttons for Klipper's macros or OctoPrint's custom controls
 - **Web interface:** the printer's Mainsail, Fluidd or OctoPrint page inside the app, or in the browser.
   For Rinkhals the app finds Mainsail on port 4409.
 - **Files on the printer:** the G-code stored on the printer with thumbnails and print times, to print again

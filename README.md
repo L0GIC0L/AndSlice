@@ -18,6 +18,7 @@ Android 12+ and light and dark themes.
   app, with a search box for the chosen site. A downloaded STL, 3MF, OBJ or zip goes on the plate right
   away, and a copy stays in Downloads/AndSlice. Sites that need an account work after signing in on the
   site itself (Google sign-in is not available inside apps).
+- **Saved plates:** keep the plate in the app with its settings and a picture, and open or slice it again later
 - **Projects:** save the plate as a 3MF project with its painting, transforms and settings, and open it again
   later, in AndSlice or in PrusaSlicer. The plate is also kept between sessions on its own.
 - 3D plate view of the 255 × 255 × 260 mm Kobra 3 bed: orbit, pan and zoom; tap to select, drag to move

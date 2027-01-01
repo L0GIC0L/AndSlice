@@ -4,6 +4,7 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.geometry.Offset
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.DeviceConfigurationOverride
@@ -21,6 +22,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.l0gic0l.andslice.ui.AndSliceApp
 import io.github.l0gic0l.andslice.ui.theme.AppLook
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -116,5 +118,19 @@ class LargeScreenTest {
         waitForText("Paint supports")
         compose.onNodeWithText("Done").performClick()
         compose.waitUntil(10_000) { slicer.paintMode == null }
+
+        // Kept with a picture of the 3D view, and back on the plate at the same place.
+        compose.runOnUiThread { slicer.keepPlate("Test cube") }
+        compose.waitUntil(20_000) { slicer.plates.named("Test cube") != null }
+        val kept = slicer.plates.named("Test cube")!!
+        val picture = BitmapFactory.decodeFile(kept.picture.path)
+        assertTrue("one flat color", (0 until picture.width step 16).map { picture.getPixel(it, picture.height / 2) }.toSet().size > 1)
+        compose.runOnUiThread { slicer.clearPlate() }
+        compose.waitUntil(10_000) { slicer.objects.isEmpty() }
+        compose.runOnUiThread { slicer.openPlate(compose.activity, kept, slice = false) }
+        compose.waitUntil(20_000) { slicer.objects.size == 1 }
+        assertEquals(x + 1.0, slicer.objects.single().offset[0], 0.01)
+        compose.runOnUiThread { slicer.deletePlate(kept) }
+        compose.waitUntil(10_000) { slicer.plates.named("Test cube") == null }
     }
 }

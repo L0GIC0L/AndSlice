@@ -68,6 +68,18 @@ class FakeEngine {
         return JSONObject().put("ids", JSONArray(listOf(plate.size.toLong()))).toString()
     }
 
+    @Implementation
+    protected fun saveProject(path: String, printer: String, print: String, filaments: Array<String>, keys: Array<String>, values: Array<String>) =
+        File(path).writeText(plate.joinToString("\n"))
+
+    @Implementation
+    protected fun openProject(path: String): String {
+        plate = File(path).readLines()
+        return """{"ids":[]}"""
+    }
+
+    @Implementation protected fun clearPlate() { plate = emptyList() }
+
     @Implementation protected fun wipeTowerPosition(): FloatArray = floatArrayOf(0f, 0f)
 
     @Implementation

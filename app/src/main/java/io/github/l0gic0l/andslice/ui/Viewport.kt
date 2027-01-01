@@ -1,5 +1,6 @@
 package io.github.l0gic0l.andslice.ui
 
+import android.graphics.Bitmap
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -55,6 +56,12 @@ fun Viewport(
             override fun paintBrush() = vm.paintBrush
             override fun onPainted() = vm.onPainted()
         })
+    }
+
+    DisposableEffect(view) {
+        val picture: suspend () -> Bitmap? = { view.picture() }
+        vm.pictureOfPlate = picture
+        onDispose { if (vm.pictureOfPlate === picture) vm.pictureOfPlate = null }
     }
 
     // Pause rendering with the activity so the GL thread stops in the background.

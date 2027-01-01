@@ -308,6 +308,13 @@ void SceneRenderer::object_color(const PlateObject& o, int extruder, bool dimmed
     if (!m_extruder_colors.empty())
         base = m_extruder_colors[size_t(std::max(extruder - 1, 0)) % m_extruder_colors.size()].data();
     std::copy(base, base + 4, out);
+    if (extruder == 0) {
+        // Sunk text: a shade of the object, since there is nothing there to print.
+        object_color(o, o.part_extruders.front(), dimmed, out);
+        for (int c = 0; c < 3; ++c)
+            out[c] *= 0.45f;
+        return;
+    }
     if (dimmed) {
         out[3] = 0.12f;
     } else if (o.outside) {

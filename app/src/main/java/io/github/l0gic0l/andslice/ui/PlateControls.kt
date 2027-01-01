@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Park
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
@@ -540,6 +541,7 @@ fun ObjectToolbar(vm: SlicerViewModel, obj: PlateObject, modifier: Modifier = Mo
                     if (it) {
                         vm.openObjectSettings(false)
                         vm.openCut(false)
+                        vm.openText(false)
                     }
                 }) {
                     Icon(Icons.Default.OpenWith, "Move, rotate, scale")
@@ -598,6 +600,11 @@ fun ObjectToolbar(vm: SlicerViewModel, obj: PlateObject, modifier: Modifier = Mo
                             text = { Text("Cut…") },
                             leadingIcon = { Icon(Icons.Default.ContentCut, null) },
                             onClick = { more = false; vm.openCut(true) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Add text…") },
+                            leadingIcon = { Icon(Icons.Default.TextFields, null) },
+                            onClick = { more = false; vm.openText(true) },
                         )
                         HorizontalDivider()
                         listOf("Mirror left to right" to 0, "Mirror front to back" to 1, "Turn upside down" to 2).forEach { (label, axis) ->

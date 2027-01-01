@@ -34,7 +34,8 @@ struct MeshData {
     std::vector<float>    positions; // x, y, z per vertex
     std::vector<uint32_t> indices;   // three per triangle
     std::array<float, 3>  min{}, max{};
-    // {first index, index count} of each model part, in the object's volume order.
+    // {first index, index count} of each model part, in the object's volume order, and then of each
+    // volume taken away from them, such as sunk text.
     std::vector<std::array<uint32_t, 2>> parts;
 };
 
@@ -87,7 +88,7 @@ struct PlateObject {
     std::array<float, 16>            transform{}; // column-major instance matrix
     bool                             selected = false;
     bool                             outside  = false;
-    std::vector<int>                 part_extruders; // 1-based extruder of each mesh part
+    std::vector<int>                 part_extruders; // 1-based extruder of each mesh part; 0 for what is taken away
     std::shared_ptr<const PaintMesh> paint;          // painted facets to draw over the mesh, or null
 };
 
@@ -187,6 +188,19 @@ public:
     // Shows where a cut at `height` would go across the object; a height below 0 hides it.
     void        set_cut_plane(uint64_t id, double height);
     CutPlane    cut_plane() const;
+
+    // ---------------------------------------------------------------- text
+    // Puts a flat shape, such as the outlines of a text, on the object's surface where the world-space
+    // ray hits it, and returns the id of the new part; 0 when the ray misses, which changes nothing.
+    // `points` has x and y in mm (y up) of all contours one after the other, `sizes` the number of points
+    // of each; what lies inside an odd number of contours is filled. The shape is centered on the hit,
+    // turned by `angle` degrees, and follows the surface where it is curved. It stands `depth` mm out, or
+    // sinks in if that is negative. `previous` is a part that this one replaces, or 0.
+    uint64_t    put_text(uint64_t id, uint64_t previous, const std::vector<float>& points, const std::vector<int>& sizes,
+                         double depth, double angle, const std::string& text, const float origin[3], const float dir[3]);
+    // Takes away a part that put_text made.
+    bool        remove_text(uint64_t id, uint64_t part);
+
     // Wipe tower placement used for arranging and slicing; the UI decides whether one is printed.
     void        set_wipe_tower(const WipeTowerShape& shape);
     WipeTowerShape wipe_tower() const;

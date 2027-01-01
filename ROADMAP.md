@@ -5,6 +5,7 @@ something turns out to be slow, ugly or wrong on a real phone or printer.
 
 ## Done
 
+- **0.9.0** Text on a model, raised or sunk, on flat and curved faces.
 - **0.8.0** Saved plates: a list with pictures, to open and print again.
 - **0.7.0** Pause, change the filament or go on with another slot at a layer, chosen in the preview.
 - **0.6.0** PrusaLink: send prints to Prusa's own printers and follow them.
@@ -14,11 +15,10 @@ something turns out to be slow, ugly or wrong on a real phone or printer.
 
 ## Next
 
-- Text on a model, raised or sunk.
+- One print sent to several printers.
 
 ## Later
 
-- Printers on the plate side by side: one print sent to several of them.
 - Sixteen colors with more than one ACE Pro.
 
 ## Maybe

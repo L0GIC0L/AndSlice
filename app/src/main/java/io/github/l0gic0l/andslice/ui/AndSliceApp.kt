@@ -419,6 +419,7 @@ private fun SlicerScreen(
     BackHandler(enabled = vm.transformOpen) { vm.transformOpen = false }
     BackHandler(enabled = vm.objectSettingsOpen) { vm.openObjectSettings(false) }
     BackHandler(enabled = vm.cutOpen) { vm.openCut(false) }
+    BackHandler(enabled = vm.textOpen) { vm.openText(false) }
     BackHandler(enabled = vm.paintMode != null) { vm.stopPainting() }
     val split = layout != SlicerLayout.Single
 
@@ -523,7 +524,7 @@ private fun SlicerScreen(
             // The side panel has its own Slice button.
             AnimatedVisibility(
                 visible = !split && !preview && vm.objects.isNotEmpty() && !vm.slicing && vm.paintMode == null && !vm.transformOpen &&
-                    !vm.objectSettingsOpen && !vm.cutOpen,
+                    !vm.objectSettingsOpen && !vm.cutOpen && !vm.textOpen,
                 enter = scaleIn() + fadeIn(),
                 exit = scaleOut() + fadeOut(),
             ) {
@@ -562,7 +563,7 @@ private fun SlicerScreen(
                     ) {
                         EmptyPlate(onImport = { openModels.launch(arrayOf("*/*")) }, onFind = onFindModels, onPlates = onOpenPlates.takeIf { vm.plates.all.isNotEmpty() })
                     }
-                    if (vm.paintMode == null && !vm.transformOpen && !vm.objectSettingsOpen && !vm.cutOpen) {
+                    if (vm.paintMode == null && !vm.transformOpen && !vm.objectSettingsOpen && !vm.cutOpen && !vm.textOpen) {
                         PrintIssuesChip(vm, onOpen = { showCheck = true }, Modifier.align(Alignment.BottomStart).padding(12.dp))
                     }
                     ObjectTools(vm, toolMaxHeight)
@@ -658,6 +659,7 @@ private fun BoxScope.ObjectTools(vm: SlicerViewModel, maxHeight: Dp) {
         vm.transformOpen -> Tool.Transform
         vm.objectSettingsOpen -> Tool.Settings
         vm.cutOpen -> Tool.Cut
+        vm.textOpen -> Tool.Text
         else -> null
     }
     AnimatedContent(
@@ -675,13 +677,14 @@ private fun BoxScope.ObjectTools(vm: SlicerViewModel, maxHeight: Dp) {
                 Tool.Transform -> TransformPanel(vm, obj, panel)
                 Tool.Settings -> ObjectSettingsPanel(vm, obj, panel)
                 Tool.Cut -> CutPanel(vm, obj, panel)
+                Tool.Text -> TextPanel(vm, obj, panel)
                 null -> {}
             }
         }
     }
 }
 
-private enum class Tool { Paint, Transform, Settings, Cut }
+private enum class Tool { Paint, Transform, Settings, Cut, Text }
 
 @Composable
 private fun SliceButton(vm: SlicerViewModel, openPreview: Boolean) {

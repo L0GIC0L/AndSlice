@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FormatColorFill
 import androidx.compose.material.icons.filled.Height
 import androidx.compose.material.icons.filled.LayersClear
@@ -133,6 +135,54 @@ fun CutPanel(vm: SlicerViewModel, obj: PlateObject, modifier: Modifier = Modifie
                 onClick = vm::cutSelected,
                 enabled = (vm.cutKeepUpper || vm.cutKeepLower) && vm.cutHeight > 0.05f && vm.cutHeight < height - 0.05f,
             ) { Text("Cut") }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------- text
+
+/** Puts a text on the selected object where it is tapped, raised or sunk. */
+@Composable
+fun TextPanel(vm: SlicerViewModel, obj: PlateObject, modifier: Modifier = Modifier) {
+    val text = vm.plateText
+    // Low, since the object has to be in view to tap it; the rest scrolls.
+    ToolPanel(modifier.heightIn(max = 236.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = text.text,
+                onValueChange = { vm.changeText(text.copy(text = it)) },
+                label = { Text("Text") },
+                maxLines = 3,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { vm.openText(false) }) { Text("Done") }
+        }
+        Text(
+            if (vm.textPart == 0L) "Tap the object where the text goes. It follows curved faces."
+            else "Tap another place to move it. Done keeps it.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        ConnectedChoice(listOf("Raised", "Sunk"), if (text.sunk) 1 else 0) { vm.changeText(text.copy(sunk = it == 1)) }
+        SliderRow("Height", text.height, 3f..40f, "${fmt(text.height.toDouble(), 1)} mm", "Letter height") {
+            vm.changeText(text.copy(height = (it * 2).roundToInt() / 2f))
+        }
+        SliderRow(if (text.sunk) "Depth" else "Relief", text.depth, 0.2f..3f, "${fmt(text.depth.toDouble(), 1)} mm", "Text depth") {
+            vm.changeText(text.copy(depth = (it * 10).roundToInt() / 10f))
+        }
+        SliderRow("Turn", text.angle, -180f..180f, "${text.angle.roundToInt()}°", "Text angle") {
+            vm.changeText(text.copy(angle = (it / 5).roundToInt() * 5f))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Bold", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Switch(checked = text.bold, onCheckedChange = { vm.changeText(text.copy(bold = it)) })
+        }
+        // The one in hand changes above; these are finished.
+        obj.texts.filter { it.id != vm.textPart }.forEach { done ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${done.text} · ${if (done.sunk) "sunk" else "raised"}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                IconButton(onClick = { vm.removeText(done) }) { Icon(Icons.Default.Delete, "Remove ${done.text}") }
+            }
         }
     }
 }

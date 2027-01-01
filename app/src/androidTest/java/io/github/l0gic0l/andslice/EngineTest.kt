@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.l0gic0l.andslice.engine.LayerStops
 import io.github.l0gic0l.andslice.engine.NativeEngine
+import io.github.l0gic0l.andslice.engine.ObjectText
 import io.github.l0gic0l.andslice.engine.OptionDefs
 import io.github.l0gic0l.andslice.engine.PaintBrush
 import io.github.l0gic0l.andslice.engine.PaintMode
@@ -12,12 +13,12 @@ import io.github.l0gic0l.andslice.engine.PlateObject
 import io.github.l0gic0l.andslice.engine.PresetLists
 import io.github.l0gic0l.andslice.engine.SliceResult
 import io.github.l0gic0l.andslice.engine.StopType
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
 /** Runs the real native slicer on the device with the bundled Kobra 3 profile. */
 @RunWith(AndroidJUnit4::class)
@@ -349,6 +350,41 @@ class EngineTest {
         NativeEngine.setCutPlane(pieces[0].id, 3.0)
         NativeEngine.setCutPlane(-1, -1.0)
         assertEquals(3, PlateObject.parseList(NativeEngine.objectsJson()).size)
+    }
+
+    @Test
+    fun putsTextOnTheTopAndTheSide() {
+        val stl = File(dir, "cube.stl").apply { writeText("solid one\n" + cubeFacets(20.0) + "endsolid one\n") }
+        NativeEngine.addModel(stl.path, "cube")
+        fun cube() = PlateObject.parseList(NativeEngine.objectsJson()).single()
+        val cube = cube()
+        val (x, y) = cube.offset.map { it.toFloat() }
+        val shape = TextShape.of(PlateText("Ab8", height = 5f))
+        fun put(previous: Long, depth: Double, origin: FloatArray, dir: FloatArray) =
+            NativeEngine.putText(cube.id, previous, shape.points, shape.sizes, depth, 0.0, "Ab8", origin, dir)
+        val down = floatArrayOf(0f, 0f, -1f)
+
+        // Raised on the top, then sunk in its place, which leaves the cube's size alone.
+        val raised = put(0, 1.0, floatArrayOf(x, y, 100f), down)
+        assertTrue(raised != 0L)
+        assertEquals(21.0, cube().size[2], 0.01)
+        assertEquals(listOf(ObjectText(raised, "Ab8", false)), cube().texts)
+        val sunk = put(raised, -1.0, floatArrayOf(x, y, 100f), down)
+        assertEquals(20.0, cube().size[2], 0.01)
+        assertEquals(listOf(ObjectText(sunk, "Ab8", true)), cube().texts)
+
+        // Another on the front; a ray beside the cube changes nothing.
+        assertEquals(0L, put(0, 1.0, floatArrayOf(x + 50, y, 100f), down))
+        assertTrue(put(0, 1.0, floatArrayOf(x, y - 100, 10f), floatArrayOf(0f, 1f, 0f)) != 0L)
+        assertEquals(21.0, cube().size[1], 0.01)
+        assertTrue(NativeEngine.removeText(cube.id, sunk))
+        assertEquals(1, cube().texts.size)
+
+        val out = File(dir, "out").apply { mkdirs() }
+        val result = SliceResult.parse(
+            NativeEngine.slice(presets.printer, presets.defaultPrint, arrayOf(presets.defaultFilament), emptyArray(), emptyArray(), out.path + "/", null),
+        )
+        assertTrue(result.error ?: "", result.ok)
     }
 
     @Test

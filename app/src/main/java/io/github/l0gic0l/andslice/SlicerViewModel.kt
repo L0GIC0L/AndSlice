@@ -19,6 +19,7 @@ import io.github.l0gic0l.andslice.engine.LayerStop
 import io.github.l0gic0l.andslice.engine.LayerStops
 import io.github.l0gic0l.andslice.engine.NativeEngine
 import io.github.l0gic0l.andslice.engine.ObjectSettings
+import io.github.l0gic0l.andslice.engine.ObjectText
 import io.github.l0gic0l.andslice.engine.OptionDefs
 import io.github.l0gic0l.andslice.engine.PaintBrush
 import io.github.l0gic0l.andslice.engine.PaintMode
@@ -42,6 +43,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -911,9 +914,12 @@ class SlicerViewModel(app: Application) : AndroidViewModel(app) {
             if (objs.none { it.id == selectedId }) {
                 selectedId = -1
                 if (cutOpen) openCut(false)
+                textOpen = false
                 // The engine ends the paint session of a removed object.
                 paintMode = null
             }
+            // Undone or removed: the next one is a new text.
+            if (textPart != 0L && selectedObject?.texts?.none { it.id == textPart } != false) leaveText()
             if (result != null) resultStale = true
             syncSlots()
             redraw()
@@ -936,6 +942,7 @@ class SlicerViewModel(app: Application) : AndroidViewModel(app) {
             stopPainting()
             transformOpen = false
             objectSettingsOpen = false
+            openText(false)
             if (cutOpen) openCut(false)
         }
         selectedId = id
@@ -944,6 +951,11 @@ class SlicerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onTap(id: Long, origin: FloatArray, dir: FloatArray) {
+        if (textOpen && selectedId >= 0) {
+            textAt = TextPlace(origin.copyOf(), dir.copyOf())
+            putText(tapped = true)
+            return
+        }
         if (layFaceMode && selectedId >= 0) {
             val target = selectedId
             layFaceMode = false
@@ -959,6 +971,7 @@ class SlicerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleLayFaceMode() {
+        openText(false)
         layFaceMode = !layFaceMode && selectedId >= 0
         if (layFaceMode) message = "Tap the face that should rest on the bed."
     }
@@ -1133,6 +1146,7 @@ class SlicerViewModel(app: Application) : AndroidViewModel(app) {
             transformOpen = false
             objectSettingsOpen = false
             layFaceMode = false
+            openText(false)
             moveCut((obj.size[2] / 2).toFloat())
         } else {
             NativeEngine.setCutPlane(selectedId, -1.0)
@@ -1162,6 +1176,98 @@ class SlicerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ------------------------------------------------------------------ text
+
+    /** The text tool is open for the selected object: a tap on the object puts the text there. */
+    var textOpen by mutableStateOf(false); private set
+    var plateText by mutableStateOf(PlateText()); private set
+    /** The part that is changed along with [plateText], or 0 before the first tap. */
+    var textPart by mutableLongStateOf(0L); private set
+    private var textAt: TextPlace? = null
+    private var textJob: Job? = null
+    private val textLock = Mutex()
+    /** Counts the texts, so that one still on its way does not become the next one. */
+    private var textNumber = 0
+
+    /** Where the text was tapped onto the object, and how the object stood then. */
+    private inner class TextPlace(val origin: FloatArray, val dir: FloatArray) {
+        private val stood = stand()
+        private fun stand() = selectedObject?.let { listOf(it.id, it.offset.take(2), it.rotation, it.scale) }
+        val holds get() = stand() == stood
+    }
+
+    fun openText(open: Boolean) {
+        if (!open && !textOpen) return
+        textOpen = open && selectedId >= 0
+        leaveText()
+        if (!textOpen) return
+        stopPainting()
+        transformOpen = false
+        objectSettingsOpen = false
+        layFaceMode = false
+        if (cutOpen) openCut(false)
+    }
+
+    /** Lets go of the text on the object; the next tap adds another. */
+    private fun leaveText() {
+        textJob?.cancel()
+        textPart = 0
+        textAt = null
+        textNumber++
+    }
+
+    /** Changes the text, and the one on the object with it, once typing or a slider rests. */
+    fun changeText(text: PlateText) {
+        plateText = text
+        val at = textAt ?: return
+        if (!at.holds) return leaveText()
+        textJob?.cancel()
+        textJob = viewModelScope.launch {
+            delay(TEXT_DELAY_MS)
+            putText(tapped = false)
+        }
+    }
+
+    private fun putText(tapped: Boolean) {
+        val id = selectedId
+        val at = textAt ?: return
+        val text = plateText
+        if (text.text.isBlank()) {
+            if (tapped) {
+                message = "Type the text first, then tap where it goes."
+                if (textPart == 0L) textAt = null
+            }
+            return
+        }
+        textJob?.cancel()
+        val number = textNumber
+        launchEngine { textLock.withLock {
+            if (number != textNumber) return@withLock
+            val previous = textPart
+            val shape = TextShape.of(text)
+            // All changes to one text are a single step to undo.
+            if (previous == 0L) NativeEngine.pushUndo()
+            val part = if (shape.sizes.isEmpty()) 0L else NativeEngine.putText(
+                id, previous, shape.points, shape.sizes, (if (text.sunk) -text.depth else text.depth).toDouble(), text.angle.toDouble(),
+                text.text.trim().replace('\n', ' '), at.origin, at.dir,
+            )
+            withContext(Dispatchers.Main) {
+                if (part != 0L) { if (number == textNumber) textPart = part }
+                else if (shape.sizes.isEmpty()) message = "The phone's font has no outlines for this text."
+                else if (tapped) message = "Tap the selected object where the text goes."
+            }
+            refreshObjects()
+        } }
+    }
+
+    fun removeText(text: ObjectText) {
+        val id = selectedId
+        plateChange {
+            NativeEngine.removeText(id, text.id)
+            refreshObjects()
+        }
+    }
+
     // ------------------------------------------------------------------ object settings
 
     /** The panel with the selected object's own settings is open. */
@@ -1174,6 +1280,7 @@ class SlicerViewModel(app: Application) : AndroidViewModel(app) {
         stopPainting()
         transformOpen = false
         layFaceMode = false
+        openText(false)
         if (cutOpen) openCut(false)
         changeObject(remember = false) {}
     }
@@ -1622,6 +1729,7 @@ class SlicerViewModel(app: Application) : AndroidViewModel(app) {
         private const val TAG = "AndSlice"
         /** Filaments loaded by hand have no color of their own; these tell them apart in the preview. */
         private val STOP_COLORS = listOf("#1E88E5", "#F4511E", "#43A047", "#8E24AA", "#FDD835")
+        private const val TEXT_DELAY_MS = 300L
         private const val AUTOSAVE_DELAY_MS = 2_000L
         /** Keys behind the quick settings bar, kept when the print profile changes. */
         /** Filament slot of the supports and of their interface layers, 1-based; 0 is the slot loaded at the layer. */

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <map>
 #include <optional>
@@ -24,9 +25,12 @@
 
 #include "libslic3r/libslic3r.h"
 #include "libslic3r/AABBMesh.hpp"
+#include "libslic3r/AABBTreeIndirect.hpp"
 #include "libslic3r/BuildVolume.hpp"
+#include "libslic3r/ClipperUtils.hpp"
 #include "libslic3r/CustomGCode.hpp"
 #include "libslic3r/CutUtils.hpp"
+#include "libslic3r/Emboss.hpp"
 #include "libslic3r/FileReader.hpp"
 #include "libslic3r/Format/3mf.hpp"
 #include "libslic3r/GCode/GCodeProcessor.hpp"
@@ -455,9 +459,15 @@ std::shared_ptr<const MeshData> Engine::mesh_for(const ModelObject& object)
     auto mesh = std::make_shared<MeshData>();
     mesh->min = { FLT_MAX, FLT_MAX, FLT_MAX };
     mesh->max = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
-    for (const ModelVolume* volume : object.volumes) {
-        if (!volume->is_model_part())
-            continue;
+    // What is taken away comes last, as the painting counts the model parts alone.
+    std::vector<const ModelVolume*> volumes;
+    for (const ModelVolume* volume : object.volumes)
+        if (volume->is_model_part())
+            volumes.push_back(volume);
+    for (const ModelVolume* volume : object.volumes)
+        if (volume->is_negative_volume())
+            volumes.push_back(volume);
+    for (const ModelVolume* volume : volumes) {
         const indexed_triangle_set& its = volume->mesh().its;
         const Transform3d& m = volume->get_matrix();
         const uint32_t base  = uint32_t(mesh->positions.size() / 3);
@@ -1256,6 +1266,189 @@ void Engine::scale_to_fit(uint64_t id)
     touch_plate();
 }
 
+// ------------------------------------------------------------------- text
+
+// What the names of text parts begin with, also in saved projects.
+static constexpr const char* TEXT_PREFIX = "Text: ";
+
+namespace {
+
+// Puts the flat shape on a surface: every point goes straight to the surface below or above it.
+class OntoSurface : public Emboss::IProjection
+{
+public:
+    OntoSurface(const indexed_triangle_set& surface, const Transform3d& place, const Vec2d& center, double from, double to, double reach)
+        : m_surface(surface), m_tree(AABBTreeIndirect::build_aabb_tree_over_indexed_triangle_set(surface.vertices, surface.indices)),
+          m_place(place), m_center(center), m_from(from), m_to(to), m_reach(reach)
+    {}
+
+    std::pair<Vec3d, Vec3d> create_front_back(const Point& p) const override
+    {
+        const Vec2d flat = unscaled(p) - m_center;
+        const double h = height(flat);
+        return { m_place * Vec3d(flat.x(), flat.y(), h + m_from), m_place * Vec3d(flat.x(), flat.y(), h + m_to) };
+    }
+    Vec3d project(const Vec3d& point) const override { return point + m_place.linear() * Vec3d(0., 0., m_to - m_from); }
+    std::optional<Vec2d> unproject(const Vec3d& p, double* = nullptr) const override
+    {
+        const Vec3d flat = m_place.inverse() * p;
+        return Vec2d(flat.x() + m_center.x(), flat.y() + m_center.y());
+    }
+
+private:
+    // How far the surface is above the plane of the shape at a point. Beside the object, and where the
+    // nearest surface is too far off to be the same one, the plane goes on.
+    double height(const Vec2d& flat) const
+    {
+        const Vec3d origin = m_place * Vec3d(flat.x(), flat.y(), m_reach);
+        const Vec3d dir = -m_place.linear().col(2);
+        std::vector<igl::Hit> hits;
+        AABBTreeIndirect::intersect_ray_all_hits(m_surface.vertices, m_surface.indices, m_tree, origin, dir, hits);
+        double best = m_reach;
+        for (const igl::Hit& hit : hits) {
+            const double h = m_reach - hit.t;
+            if (std::abs(h) < std::abs(best))
+                best = h;
+        }
+        return std::abs(best) < m_reach ? best : 0.;
+    }
+
+    const indexed_triangle_set&    m_surface;
+    AABBTreeIndirect::Tree<3, float> m_tree;
+    Transform3d                    m_place;
+    Vec2d                          m_center;
+    double                         m_from, m_to, m_reach;
+};
+
+// The contour with points at most `step` mm apart, so that it can follow a curved surface.
+Polygon with_short_edges(const Polygon& contour, double step)
+{
+    Polygon out;
+    for (size_t i = 0; i < contour.points.size(); ++i) {
+        const Point& a = contour.points[i];
+        const Point& b = contour.points[(i + 1) % contour.points.size()];
+        const int pieces = std::max(1, int(std::ceil(unscaled((b - a).cast<double>().norm()) / step)));
+        for (int k = 0; k < pieces; ++k)
+            out.points.push_back(a + ((b - a).cast<double>() * (double(k) / pieces)).cast<coord_t>());
+    }
+    return out;
+}
+
+} // namespace
+
+uint64_t Engine::put_text(uint64_t id, uint64_t previous, const std::vector<float>& points, const std::vector<int>& sizes,
+                          double depth, double angle, const std::string& text, const float origin[3], const float dir[3])
+{
+    // Raised text starts a little inside the object and sunk text a little above it, so that they meet for sure.
+    constexpr double INSIDE = 0.5, ABOVE = 0.2, STEP = 0.5;
+    std::lock_guard<std::mutex> lock(m_mutex);
+    ModelObject* o = find_object(id);
+    if (o == nullptr || o->instances.empty() || depth == 0.)
+        return 0;
+
+    Polygons contours;
+    size_t at = 0;
+    for (const int size : sizes) {
+        Polygon contour;
+        for (int i = 0; i < size && 2 * at + 1 < points.size(); ++i, ++at)
+            contour.points.push_back(scaled(Vec2d(points[2 * at], points[2 * at + 1])));
+        contours.push_back(std::move(contour));
+    }
+    ExPolygons shape = union_ex(contours, ClipperLib::pftEvenOdd);
+    if (shape.empty())
+        return 0;
+    const BoundingBox box = get_extents(shape);
+    for (ExPolygon& part : shape) {
+        part.contour = with_short_edges(part.contour, STEP);
+        for (Polygon& hole : part.holes)
+            hole = with_short_edges(hole, STEP);
+    }
+
+    // The object as it stands on the bed, without the text that is replaced and without other sunk text.
+    const Transform3d world = o->instances.front()->get_matrix();
+    indexed_triangle_set surface;
+    for (const ModelVolume* v : o->volumes) {
+        if (!v->is_model_part() || v->id().id == previous)
+            continue;
+        indexed_triangle_set its = v->mesh().its;
+        const Transform3d to_bed = world * v->get_matrix();
+        its_transform(its, to_bed);
+        if (to_bed.linear().determinant() < 0.)
+            its_flip_triangles(its);
+        its_merge(surface, std::move(its));
+    }
+    const Vec3d eye(origin[0], origin[1], origin[2]);
+    const Vec3d look = Vec3d(dir[0], dir[1], dir[2]).normalized();
+    double nearest = std::numeric_limits<double>::max();
+    Vec3d normal = Vec3d::Zero();
+    for (const stl_triangle_vertex_indices& f : surface.indices) {
+        const Vec3d a = surface.vertices[f[0]].cast<double>(), b = surface.vertices[f[1]].cast<double>(), c = surface.vertices[f[2]].cast<double>();
+        const double t = ray_triangle(eye, look, a, b, c);
+        if (t >= 0. && t < nearest) {
+            nearest = t;
+            normal = (b - a).cross(c - a).normalized();
+        }
+    }
+    if (normal.isZero())
+        return 0;
+
+    // Upright on walls; on top, lines go along X.
+    const Vec3d up = Emboss::suggest_up(normal);
+    Transform3d place = Transform3d::Identity();
+    place.linear().col(0) = up.cross(normal);
+    place.linear().col(1) = up;
+    place.linear().col(2) = normal;
+    place.translation() = eye + look * nearest;
+    place.rotate(Eigen::AngleAxisd(deg2rad(angle), Vec3d::UnitZ()));
+
+    const double reach = 0.5 * unscaled(box.size().cast<double>().norm()) + 1.;
+    const OntoSurface projection(surface, place, unscaled(box.center()), depth > 0. ? -INSIDE : depth, depth > 0. ? depth : ABOVE, reach);
+    indexed_triangle_set its = Emboss::polygons2model(shape, projection);
+    if (its.indices.empty())
+        return 0;
+    its_transform(its, world.inverse());
+    if (its_volume(its) < 0.f)
+        its_flip_triangles(its);
+
+    end_paint_of(id);
+    ModelVolume* volume = o->add_volume(TriangleMesh(std::move(its)), depth > 0. ? ModelVolumeType::MODEL_PART : ModelVolumeType::NEGATIVE_VOLUME);
+    volume->name = TEXT_PREFIX + text;
+    // The old one goes last: a volume that is left alone hands its place to the object, which would move the new one.
+    for (size_t i = 0; i < o->volumes.size(); ++i)
+        if (o->volumes[i]->id().id == previous) {
+            volume->config.assign_config(o->volumes[i]->config.get()); // its filament
+            o->delete_volume(i);
+            break;
+        }
+    o->sort_volumes(true);
+    m_meshes.erase(std::remove_if(m_meshes.begin(), m_meshes.end(), [id](const auto& m) { return m.first == id; }), m_meshes.end());
+    o->invalidate_bounding_box();
+    o->ensure_on_bed();
+    m_model->update_print_volume_state(build_volume(m_bed));
+    touch_plate();
+    return volume->id().id;
+}
+
+bool Engine::remove_text(uint64_t id, uint64_t part)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    ModelObject* o = find_object(id);
+    if (o == nullptr)
+        return false;
+    for (size_t i = 0; i < o->volumes.size(); ++i)
+        if (o->volumes[i]->id().id == part && o->volumes[i]->name.rfind(TEXT_PREFIX, 0) == 0) {
+            end_paint_of(id);
+            o->delete_volume(i);
+            m_meshes.erase(std::remove_if(m_meshes.begin(), m_meshes.end(), [id](const auto& m) { return m.first == id; }), m_meshes.end());
+            o->invalidate_bounding_box();
+            o->ensure_on_bed();
+            m_model->update_print_volume_state(build_volume(m_bed));
+            touch_plate();
+            return true;
+        }
+    return false;
+}
+
 std::string Engine::objects_json()
 {
     std::lock_guard<std::mutex> lock(m_mutex);
@@ -1266,9 +1459,11 @@ std::string Engine::objects_json()
         const ModelInstance* inst = o->instances.front();
         const BoundingBoxf3 bb = o->instance_bounding_box(0);
         const Vec3d off = inst->get_offset(), rot = inst->get_rotation(), scale = inst->get_scaling_factor();
-        json parts = json::array();
+        json parts = json::array(), texts = json::array();
         bool painted = false, support_painted = false, seam_painted = false, fuzzy_painted = false;
         for (const ModelVolume* v : o->volumes) {
+            if (v->name.rfind(TEXT_PREFIX, 0) == 0)
+                texts.push_back({ {"id", v->id().id}, {"text", v->name.substr(std::strlen(TEXT_PREFIX))}, {"sunk", v->is_negative_volume()} });
             painted = painted || v->is_mm_painted();
             support_painted = support_painted || (v->is_model_part() && !v->supported_facets.empty());
             seam_painted = seam_painted || (v->is_model_part() && !v->seam_facets.empty());
@@ -1293,6 +1488,7 @@ std::string Engine::objects_json()
             {"outside", inst->print_volume_state != ModelInstancePVS_Inside},
             {"extruder", extruder},
             {"parts", parts},
+            {"texts", texts},
             {"painted", painted},
             {"support_painted", support_painted},
             {"seam_painted", seam_painted},
@@ -1328,6 +1524,9 @@ std::vector<PlateObject> Engine::plate_snapshot()
         for (const ModelVolume* v : o->volumes)
             if (v->is_model_part())
                 po.part_extruders.push_back(std::max(v->extruder_id(), 1));
+        for (const ModelVolume* v : o->volumes)
+            if (v->is_negative_volume())
+                po.part_extruders.push_back(0);
         po.paint = m_paint && m_paint->object_id == po.id ? m_paint->mesh : color_paint_for(*o);
         const Transform3f m = o->instances.front()->get_matrix().cast<float>();
         std::copy(m.data(), m.data() + 16, po.transform.begin());

@@ -17,6 +17,8 @@
 //
 // --mirror OBJECT=AXIS mirrors along x, y or z; --split OBJECT=objects|parts splits where the mesh is
 // not connected; --cut OBJECT=HEIGHT cuts across at HEIGHT mm, turning the upper part onto its cut face.
+// --text OBJECT=top|side:DEPTH[:ANGLE] puts a test shape (a frame and a bar, 14 x 8 mm) in the middle of the
+// object's top or front, DEPTH mm out or, if negative, in.
 // --calibration SHAPE:SECTIONS:HEIGHT[:Z=GCODE]... puts a calibration object on the plate, with G-code
 // at heights, e.g. temperature_tower:4:8:8.2=M104 S215:16.2=M104 S210.
 // --stop Z:TYPE[:EXTRUDER] pauses, or changes the filament, at a height; TYPE is pause, filament or slot.
@@ -94,7 +96,7 @@ int main(int argc, char** argv)
                 return usage();
             paints.emplace_back(std::stoi(kv.substr(0, eq)), kv.substr(eq + 1));
         }
-        else if (a == "--mirror" || a == "--split" || a == "--cut" || a == "--fix") {
+        else if (a == "--mirror" || a == "--split" || a == "--cut" || a == "--fix" || a == "--text") {
             const std::string spec = next();
             const size_t eq = spec.find('=');
             if (eq == std::string::npos)
@@ -236,7 +238,20 @@ int main(int argc, char** argv)
                     engine.scale_to_fit(id);
             } else if (what == "--mirror")
                 engine.mirror_object(id, spec.second == "x" ? 0 : spec.second == "y" ? 1 : 2);
-            else if (what == "--split")
+            else if (what == "--text") {
+                const json o = now.at(size_t(spec.first));
+                std::vector<std::string> fields;
+                boost::split(fields, spec.second, boost::is_any_of(":"));
+                const bool top = fields.at(0) == "top";
+                const float x = o["offset"][0].get<float>(), y = o["offset"][1].get<float>();
+                const float eye[3] = { x + 0.01f, top ? y + 0.02f : y - 500.f, top ? 500.f : o["size"][2].get<float>() / 2.f + 0.01f };
+                const float look[3] = { 0.f, top ? 0.f : 1.f, top ? -1.f : 0.f };
+                const std::vector<float> shape = { 0, 0, 8, 0, 8, 8, 0, 8,  2, 2, 6, 2, 6, 6, 2, 6,  12, 0, 14, 0, 14, 8, 12, 8 };
+                const double depth = std::stod(fields.at(1)), angle = fields.size() > 2 ? std::stod(fields[2]) : 0.;
+                const uint64_t first = engine.put_text(id, 0, shape, { 4, 4, 4 }, depth, angle, "test", eye, look);
+                // Once more in its place, as the app does when its size changes.
+                std::cout << "text: " << (engine.put_text(id, first, shape, { 4, 4, 4 }, depth, angle, "test", eye, look) != 0) << "\n";
+            } else if (what == "--split")
                 std::cout << "split: " << engine.split_object(id, spec.second == "parts") << "\n";
             else
                 std::cout << "cut: " << engine.cut_object(id, std::stod(spec.second), true, true, true) << "\n";

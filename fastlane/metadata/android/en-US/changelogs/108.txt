@@ -1,0 +1,1 @@
+Text on a model. Select an object, choose Add text under More, type it and tap where it goes. It can stand out or sink in, turn, and follow a curved face. Tap another place to move it, or change it while it is there. Raised text can have a filament of its own on a multi-color printer.

@@ -283,6 +283,27 @@ JNIEXPORT jstring JNICALL FN(cutObject)(JNIEnv* env, jobject, jlong id, jdouble 
     }, (jstring) nullptr);
 }
 
+JNIEXPORT jlong JNICALL FN(putText)(JNIEnv* env, jobject, jlong id, jlong previous, jfloatArray points, jintArray sizes, jdouble depth,
+                                   jdouble angle, jstring text, jfloatArray origin, jfloatArray dir)
+{
+    return guarded(env, [&] {
+        std::vector<float> p(size_t(env->GetArrayLength(points)));
+        env->GetFloatArrayRegion(points, 0, jsize(p.size()), p.data());
+        std::vector<jint> n(size_t(env->GetArrayLength(sizes)));
+        env->GetIntArrayRegion(sizes, 0, jsize(n.size()), n.data());
+        float o[3], d[3];
+        env->GetFloatArrayRegion(origin, 0, 3, o);
+        env->GetFloatArrayRegion(dir, 0, 3, d);
+        return jlong(Engine::get().put_text(uint64_t(id), uint64_t(previous), p, std::vector<int>(n.begin(), n.end()), depth, angle,
+                                            to_string(env, text), o, d));
+    }, jlong(0));
+}
+
+JNIEXPORT jboolean JNICALL FN(removeText)(JNIEnv* env, jobject, jlong id, jlong part)
+{
+    return guarded(env, [&] { return jboolean(Engine::get().remove_text(uint64_t(id), uint64_t(part))); }, jboolean(false));
+}
+
 JNIEXPORT void JNICALL FN(setCutPlane)(JNIEnv* env, jobject, jlong id, jdouble height)
 {
     guarded_void(env, [&] { Engine::get().set_cut_plane(uint64_t(id), height); });

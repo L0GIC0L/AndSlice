@@ -81,6 +81,8 @@ data class PlateObject(
     val layerProfile: Boolean = false,
     /** Has settings of its own or height ranges. */
     val ownSettings: Boolean = false,
+    /** Texts put on it. */
+    val texts: List<ObjectText> = emptyList(),
 ) {
     /** Extruders that print this object. */
     val extruders: Set<Int> get() = parts.map { it.extruder }.toSet().ifEmpty { setOf(extruder) }
@@ -120,11 +122,17 @@ data class PlateObject(
                     layerQuality = o.optDouble("layer_quality", -1.0).toFloat(),
                     layerProfile = o.optBoolean("layer_profile"),
                     ownSettings = o.optBoolean("own_settings"),
+                    texts = o.optJSONArray("texts")?.let { t ->
+                        (0 until t.length()).map { j -> t.getJSONObject(j).let { ObjectText(it.getLong("id"), it.getString("text"), it.optBoolean("sunk")) } }
+                    } ?: emptyList(),
                 )
             }
         }
     }
 }
+
+/** A text on an object; [id] is its part. */
+data class ObjectText(val id: Long, val text: String, val sunk: Boolean)
 
 /** Settings of one height range of an object, from [min] to [max] mm. */
 data class HeightRange(val min: Double, val max: Double, val options: Map<String, String>)

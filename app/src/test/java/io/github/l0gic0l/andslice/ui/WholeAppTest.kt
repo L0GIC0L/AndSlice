@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -18,7 +19,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import io.github.l0gic0l.andslice.PlateText
 import io.github.l0gic0l.andslice.PreferencesViewModel
 import io.github.l0gic0l.andslice.PrinterViewModel
 import io.github.l0gic0l.andslice.SlicerViewModel
@@ -34,6 +37,7 @@ import io.github.l0gic0l.andslice.ui.theme.AppLook
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -74,6 +78,7 @@ class WholeAppTest {
     fun close() {
         server.close()
         FakeEngine.plate = emptyList()
+        FakeEngine.texts.clear()
         FakeEngine.stops = "[]"
     }
 
@@ -146,6 +151,44 @@ class WholeAppTest {
         compose.onNodeWithContentDescription("Close").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Center on bed").assertDoesNotExist()
+    }
+
+    @Test
+    fun aTextIsPutOnAnObject() {
+        open()
+        addModels()
+        compose.onNodeWithContentDescription("More object tools").performClick()
+        compose.onNodeWithText("Add text…").performClick()
+        compose.waitForIdle()
+        val down = floatArrayOf(0f, 0f, -1f)
+        val above = floatArrayOf(100f, 120f, 300f)
+        compose.onNode(hasSetTextAction()).performTextInput("Hello")
+        vm.onTap(1, above, down)
+        until { vm.textPart != 0L && vm.selectedObject?.texts?.size == 1 }
+        val first = vm.textPart
+        picture("folded-text")
+        // A change replaces the one on the object.
+        compose.onNodeWithText("Sunk").performClick()
+        until { vm.textPart != first && vm.selectedObject?.texts?.singleOrNull()?.sunk == true }
+        compose.onNodeWithText("Done").performClick()
+        compose.waitForIdle()
+        assertFalse(vm.textOpen)
+        // The next one is another text, and the first can be taken away.
+        vm.openText(true)
+        vm.changeText(PlateText("World"))
+        vm.onTap(1, above, down)
+        until { vm.selectedObject?.texts?.map { it.text } == listOf("Hello", "World") }
+        compose.onNodeWithContentDescription("Remove Hello").performScrollTo().performClick()
+        until { vm.selectedObject?.texts?.map { it.text } == listOf("World") }
+        // Beside the object nothing changes, and without a text there is nothing to put.
+        vm.onTap(1, above, floatArrayOf(0f, 0f, 1f))
+        until { vm.message == "Tap the selected object where the text goes." }
+        assertEquals(1, vm.selectedObject?.texts?.size)
+        vm.openText(false)
+        vm.openText(true)
+        vm.changeText(PlateText())
+        vm.onTap(1, above, down)
+        assertEquals("Type the text first, then tap where it goes.", vm.message)
     }
 
     @Test fun foldedInTheDark() = tour("folded-dark", ThemeMode.DARK)

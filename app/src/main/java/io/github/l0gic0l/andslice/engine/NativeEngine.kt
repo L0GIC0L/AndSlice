@@ -70,6 +70,16 @@ object NativeEngine {
     /** Cuts across at [height] mm above the bed; {"ids"} of the parts kept. */
     external fun cutObject(id: Long, height: Double, keepUpper: Boolean, keepLower: Boolean, upperOnCut: Boolean): String
     /** Shows where a cut at [height] would go across the object; below 0 hides it. */
+    /**
+     * Puts the contours of a text on the object where the ray hits it, in place of its part [previous] if
+     * that is not 0. It stands [depth] mm out, or sinks in if that is negative. Returns the id of the new
+     * part, or 0 when the ray misses, which changes nothing.
+     */
+    external fun putText(
+        id: Long, previous: Long, points: FloatArray, sizes: IntArray, depth: Double, angle: Double, text: String,
+        origin: FloatArray, dir: FloatArray,
+    ): Long
+    external fun removeText(id: Long, part: Long): Boolean
     external fun setCutPlane(id: Long, height: Double)
     /** values = {x, y, width, depth, brim, height} of the wipe tower in mm. */
     external fun setWipeTower(visible: Boolean, values: FloatArray)

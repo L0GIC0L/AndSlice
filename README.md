@@ -38,6 +38,8 @@ Android 12+ and light and dark themes.
   floating parts, low bed adhesion)
 - Mirror along X, Y or Z; split an object into separate objects, or into parts that get their own filament
   slots; and cut an object across at a height shown as a plane, with the upper part turned onto its cut face
+- Text on an object, raised or sunk: type it, tap where it goes, and it follows curved faces. It uses the
+  phone's own font, so it knows other scripts too. Raised text can have a filament slot of its own
 - **Painting** with PrusaSlicer's own painting engine: paint where supports go or must not go, where seams
   go or must not go, walls with fuzzy skin, and on the Kobra 3 Combo areas in other filaments. Tools: a circle or sphere brush of 1-30 mm, smart fill that
   stops at edges sharper than a chosen angle, and height bands (0.1-10 mm) for stripes. For supports:
@@ -235,6 +237,7 @@ Repeat the two native steps with `x86_64` for emulator builds.
   (`--save-project plate.3mf`, `--project plate.3mf`). `--adaptive 0=0.5`, `--object-set 0:perimeters=4` and
   `--range 0:10-20:layer_height=0.1` set variable layer height, object settings and height ranges;
   `--mirror 0=x`, `--split 0=objects` and `--cut 0=12` mirror, split and cut;
+  `--text 0=top:1` and `--text 0=side:-0.6:30` put a test shape on the object, raised or sunk and turned;
   `--calibration temperature_tower:6:8:0.4=M104 S220:8.2=M104 S215` places a test print with G-code at heights.
   `--stop 5:pause`, `--stop 5:filament` and `--stop 5:slot:2` stop before the layer at 5 mm.
   `--check` prints the printability check, and `--fix 0=repair`, `--fix 0=orient` or `--fix 0=fit` applies a fix.

@@ -59,8 +59,23 @@ class FakeEngine {
         plate.mapIndexed { i, name ->
             JSONObject().put("id", i + 1L).put("name", name).put("offset", JSONArray(listOf(100.0 + 40 * i, 120.0))).put("rotation", JSONArray(listOf(0.0, 0.0, 0.0)))
                 .put("scale", JSONArray(listOf(1.0, 1.0, 1.0))).put("size", JSONArray(listOf(60.0, 31.0, 48.0))).put("triangles", 225_706).put("extruder", i + 1)
+                .put("texts", JSONArray(texts.map { (part, t) -> JSONObject().put("id", part).put("text", t.first).put("sunk", t.second < 0) }))
         },
     ).toString()
+
+    /** As the engine: a ray that looks up misses. */
+    @Implementation
+    protected fun putText(
+        id: Long, previous: Long, points: FloatArray, sizes: IntArray, depth: Double, angle: Double, text: String, origin: FloatArray, dir: FloatArray,
+    ): Long {
+        if (dir[2] > 0) return 0
+        texts.remove(previous)
+        texts[++parts] = text to depth
+        return parts
+    }
+
+    @Implementation
+    protected fun removeText(id: Long, part: Long): Boolean = texts.remove(part) != null
 
     @Implementation
     protected fun addModel(path: String, name: String): String {
@@ -119,6 +134,10 @@ class FakeEngine {
 
         /** The names of the objects on the plate. */
         @Volatile var plate = emptyList<String>()
+
+        /** The texts on the objects, by part: what they say and how far they stand out. */
+        val texts = java.util.concurrent.ConcurrentSkipListMap<Long, Pair<String, Double>>()
+        @Volatile private var parts = 100L
 
         /** The stops at layers, as the engine gives them. */
         @Volatile var stops = "[]"

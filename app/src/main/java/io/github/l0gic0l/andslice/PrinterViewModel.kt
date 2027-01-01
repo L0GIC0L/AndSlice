@@ -299,22 +299,70 @@ class PrinterViewModel(app: Application) : AndroidViewModel(app) {
         if (status?.let { it.printing || it.paused } == true) followPrint(status)
     }
 
-    fun upload(file: File, print: Boolean, onSent: () -> Unit = {}) {
-        if (!configured || uploadProgress != null) return
+    /** Whether one of the [twins] can start a print now, and what it is doing. */
+    data class TwinState(val free: Boolean, val text: String)
+
+    /** The other printers that can print what was sliced for the active one: connected, and with the same profile. */
+    val twins: List<SavedPrinter> get() = printers.filter { it.id != activeId && it.url.isNotBlank() && it.preset == active?.preset }
+
+    /** By printer id; a printer is missing while it has not answered yet. */
+    var twinStates by mutableStateOf<Map<String, TwinState>>(emptyMap()); private set
+
+    private var twinCheck: Job? = null
+
+    fun checkTwins() {
+        twinStates = emptyMap()
+        twinCheck?.cancel()
+        twinCheck = viewModelScope.launch {
+            for (twin in twins) launch {
+                val state = try {
+                    val s = PrinterHost.connect(twin.url, twin.apiKey).status()
+                    TwinState(s.ready && !s.printing && !s.paused, if (s.ready && !s.printing && !s.paused) "Ready" else s.state.ifEmpty { "Not ready" })
+                } catch (e: OctoPrintException) {
+                    TwinState(false, "Not reachable")
+                }
+                twinStates = twinStates + (twin.id to state)
+            }
+        }
+    }
+
+    /**
+     * Sends [file] to the printers in [to], one after the other, and with [print] starts it on each. A printer that
+     * fails does not keep the others from it. [onSent] is called for each that took it.
+     */
+    fun upload(file: File, print: Boolean, to: Set<String> = setOf(activeId), onSent: () -> Unit = {}) {
+        val targets = printers.filter { it.id in to && it.url.isNotBlank() }
+        if (targets.isEmpty() || uploadProgress != null) return
         uploadProgress = 0f
-        val name = active?.name ?: "the printer"
+        val own = activeId
         // Started now, while the app is in front; it waits for the print to begin.
-        if (print) followPrint()
+        if (print && targets.any { it.id == own }) followPrint()
         viewModelScope.launch {
+            val sent = mutableListOf<String>()
+            val failed = mutableListOf<String>()
             try {
-                client().upload(file, print) { p -> uploadProgress = p }
-                onSent()
-                message = if (print) "Sent ${file.name} to $name and started the print." else "Uploaded ${file.name} to $name."
-                refreshStatus()
-                if (files != null) loadFiles()
-            } catch (e: OctoPrintException) {
-                message = e.message
-                if (print) PrintMonitorService.stop(getApplication())
+                targets.forEachIndexed { i, target ->
+                    try {
+                        val host = if (target.id == activeId) client() else PrinterHost.connect(target.url, target.apiKey)
+                        host.upload(file, print) { p -> uploadProgress = (i + p) / targets.size }
+                        sent += target.name
+                        onSent()
+                    } catch (e: OctoPrintException) {
+                        failed += if (targets.size == 1) e.message.orEmpty() else "${target.name}: ${e.message}"
+                        if (print && target.id == own) PrintMonitorService.stop(getApplication())
+                    }
+                }
+                val names = sent.dropLast(1).joinToString().let { if (it.isEmpty()) "" else "$it and " } + sent.lastOrNull().orEmpty()
+                val done = when {
+                    sent.isEmpty() -> null
+                    !print -> "Uploaded ${file.name} to $names."
+                    else -> "Sent ${file.name} to $names and started the print${if (sent.size > 1) "s" else ""}."
+                }
+                message = (listOfNotNull(done) + failed).joinToString(" ")
+                if (activeId == own && targets.any { it.id == own } && sent.isNotEmpty()) {
+                    refreshStatus()
+                    if (files != null) loadFiles()
+                }
             } finally {
                 uploadProgress = null
             }

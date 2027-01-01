@@ -163,6 +163,7 @@ seconds.
      `name:password`. A PrusaLink API key works too.
 2. Tap **Test**, then **Save**.
 3. After slicing, tap **Print** in the preview and choose **Upload and print** or **Upload only**.
+   With more printers of the same profile saved, tick those that should print it too.
 
 The Printer screen shows the camera, the state, hotend and bed temperatures (tap one to set it) and job
 progress with pause and cancel. It also has preheat buttons, homing, a jog pad, fan and motor switches, a

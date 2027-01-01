@@ -2,6 +2,7 @@ package io.github.l0gic0l.andslice
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.l0gic0l.andslice.engine.LayerStops
 import io.github.l0gic0l.andslice.engine.NativeEngine
 import io.github.l0gic0l.andslice.engine.OptionDefs
 import io.github.l0gic0l.andslice.engine.PaintBrush
@@ -10,6 +11,7 @@ import io.github.l0gic0l.andslice.engine.PaintState
 import io.github.l0gic0l.andslice.engine.PlateObject
 import io.github.l0gic0l.andslice.engine.PresetLists
 import io.github.l0gic0l.andslice.engine.SliceResult
+import io.github.l0gic0l.andslice.engine.StopType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -269,6 +271,34 @@ class EngineTest {
             NativeEngine.slice(presets.printer, presets.defaultPrint, arrayOf(presets.defaultFilament), emptyArray(), emptyArray(), out.path + "/", null)
         )
         assertTrue(!File(plain.path!!).readLines().contains("M104 S230"))
+    }
+
+    @Test
+    fun stopsAtLayers() {
+        NativeEngine.addModel(File(dir, "cube.stl").apply { writeText(cubeStl(10.0)) }.path, "cube")
+        NativeEngine.pushUndo()
+        NativeEngine.setLayerStops(doubleArrayOf(3.0, 6.0), arrayOf("pause", "slot"), intArrayOf(1, 2), arrayOf("#808080", "#FF0000"))
+        val set = LayerStops.parse(NativeEngine.layerStopsJson())
+        assertEquals(listOf(StopType.PAUSE, StopType.SLOT), set.stops.map { it.type })
+        assertTrue(set.oneExtruder)
+
+        val out = File(dir, "out").apply { mkdirs() }
+        val combo = "Anycubic Kobra 3 Combo 0.4 nozzle"
+        val lists = PresetLists.parse(NativeEngine.presetsJson(combo))
+        fun slice() = SliceResult.parse(
+            NativeEngine.slice(combo, lists.defaultPrint, Array(lists.extruders) { lists.defaultFilament }, emptyArray(), emptyArray(), out.path + "/", null)
+        )
+        val result = slice()
+        assertTrue(result.error ?: "", result.ok)
+        // The Kobra 3 runs Klipper, which does not know PrusaSlicer's M601.
+        val gcode = File(result.path!!).readLines()
+        assertEquals(1, gcode.count { it == "PAUSE" })
+        assertTrue(gcode.none { it == "M601" })
+        assertEquals(listOf(1, 2), result.extrudersUsed)
+
+        assertTrue(NativeEngine.undo())
+        assertTrue(LayerStops.parse(NativeEngine.layerStopsJson()).stops.isEmpty())
+        assertTrue(File(slice().path!!).readLines().none { it == "PAUSE" })
     }
 
     @Test

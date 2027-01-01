@@ -338,6 +338,32 @@ JNIEXPORT jstring JNICALL FN(addCalibration)(JNIEnv* env, jobject, jstring shape
     }, (jstring) nullptr);
 }
 
+// ------------------------------------------------------------------- layer stops
+
+JNIEXPORT void JNICALL FN(setLayerStops)(JNIEnv* env, jobject, jdoubleArray heights, jobjectArray types, jintArray extruders,
+                                         jobjectArray colors)
+{
+    guarded_void(env, [&] {
+        const std::vector<std::string> type = to_strings(env, types), color = to_strings(env, colors);
+        const size_t n = std::min({ size_t(env->GetArrayLength(heights)), size_t(env->GetArrayLength(extruders)), type.size(), color.size() });
+        std::vector<double> z(n);
+        std::vector<jint> extruder(n);
+        if (n > 0) {
+            env->GetDoubleArrayRegion(heights, 0, jsize(n), z.data());
+            env->GetIntArrayRegion(extruders, 0, jsize(n), extruder.data());
+        }
+        std::vector<andslice::LayerStop> stops;
+        for (size_t i = 0; i < n; ++i)
+            stops.push_back({ z[i], type[i], extruder[i], color[i] });
+        Engine::get().set_layer_stops(stops);
+    });
+}
+
+JNIEXPORT jstring JNICALL FN(layerStopsJson)(JNIEnv* env, jobject)
+{
+    return guarded(env, [&] { return to_jstring(env, Engine::get().layer_stops_json()); }, (jstring) nullptr);
+}
+
 // ------------------------------------------------------------------- undo
 
 JNIEXPORT void JNICALL FN(pushUndo)(JNIEnv* env, jobject)

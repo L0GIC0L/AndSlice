@@ -1413,6 +1413,45 @@ std::string Engine::add_calibration(const std::string& shape, int sections, doub
     return json{ {"ids", json::array({ o->id().id })} }.dump();
 }
 
+// ------------------------------------------------------------------- layer stops
+
+void Engine::set_layer_stops(const std::vector<LayerStop>& stops)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    CustomGCode::Info& info = m_model->custom_gcode_per_print_z();
+    info.gcodes.erase(std::remove_if(info.gcodes.begin(), info.gcodes.end(),
+                                     [](const CustomGCode::Item& i) { return i.type != CustomGCode::Custom && i.type != CustomGCode::Template; }),
+                      info.gcodes.end());
+    for (const LayerStop& s : stops) {
+        const CustomGCode::Type type = s.type == "slot" ? CustomGCode::ToolChange :
+                                       s.type == "filament" ? CustomGCode::ColorChange : CustomGCode::PausePrint;
+        info.gcodes.push_back({ s.z, type, std::max(s.extruder, 1), s.color, std::string() });
+    }
+    std::sort(info.gcodes.begin(), info.gcodes.end());
+    touch_plate();
+}
+
+std::string Engine::layer_stops_json() const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    json stops = json::array();
+    for (const CustomGCode::Item& i : m_model->custom_gcode_per_print_z().gcodes) {
+        const char* type = i.type == CustomGCode::ToolChange ? "slot" : i.type == CustomGCode::ColorChange ? "filament" :
+                           i.type == CustomGCode::PausePrint ? "pause" : nullptr;
+        if (type != nullptr)
+            stops.push_back({ {"z", i.print_z}, {"type", type}, {"extruder", i.extruder}, {"color", i.color} });
+    }
+    std::set<int> extruders;
+    bool painted = false;
+    for (const ModelObject* o : m_model->objects)
+        for (const ModelVolume* v : o->volumes)
+            if (v->is_model_part()) {
+                extruders.insert(std::max(v->extruder_id(), 1));
+                painted |= v->is_mm_painted();
+            }
+    return json{ {"stops", stops}, {"one_extruder", extruders.size() < 2 && !painted} }.dump();
+}
+
 // ------------------------------------------------------------------- undo
 
 Engine::PlateState Engine::current_state() const
@@ -2143,6 +2182,13 @@ std::string Engine::slice(const SliceRequest& request, const ProgressFn& progres
         config.normalize_fdm();
         if (std::string err = config.validate(); !err.empty())
             throw RuntimeError(err);
+        // Klipper knows neither M600 nor M601, which are PrusaSlicer's defaults and stand in many profiles. Its own
+        // PAUSE parks the head and waits, which is what a filament change by hand needs too.
+        if (config.opt_enum<GCodeFlavor>("gcode_flavor") == gcfKlipper) {
+            for (const auto& [key, prusa] : { std::pair("pause_print_gcode", "M601"), std::pair("color_change_gcode", "M600") })
+                if (const std::string& now = config.opt_string(key); now.empty() || now == prusa)
+                    config.set_key_value(key, new ConfigOptionString("PAUSE"));
+        }
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             // Variable layer heights for the settings of this slice; they stay with the plate for projects.
@@ -2168,13 +2214,29 @@ std::string Engine::slice(const SliceRequest& request, const ProgressFn& progres
         for (ModelObject* mo : model.objects)
             print.auto_assign_extruders(mo);
 
-        MultipleBedsUtils::with_single_bed_model_fff(model, 0, [&print, &model, &config]() {
-            print.apply(model, config);
-        });
+        const auto apply = [&print, &model, &config]() {
+            MultipleBedsUtils::with_single_bed_model_fff(model, 0, [&print, &model, &config]() { print.apply(model, config); });
+        };
+        apply();
+        // Which extruders print is known only now, and what the stops at layers mean depends on it.
+        CustomGCode::Info& stops = model.custom_gcode_per_print_z();
+        if (!stops.gcodes.empty()) {
+            const CustomGCode::Mode mode = print.config().nozzle_diameter.size() == 1 ? CustomGCode::SingleExtruder :
+                                           print.object_extruders().size() == 1 ? CustomGCode::MultiAsSingle : CustomGCode::MultiExtruder;
+            if (mode != stops.mode) {
+                stops.mode = mode;
+                apply();
+            }
+        }
 
         std::vector<std::string> warnings;
         if (std::string err = print.validate(&warnings); !err.empty())
             throw RuntimeError(err);
+        const auto has = [&stops](auto&& is) { return std::any_of(stops.gcodes.begin(), stops.gcodes.end(), [&is](const CustomGCode::Item& i) { return is(i.type); }); };
+        if (print.config().complete_objects && has([](CustomGCode::Type t) { return t != CustomGCode::Custom && t != CustomGCode::Template; }))
+            warnings.push_back("Pauses and filament changes at a layer are left out when objects print one after the other.");
+        else if (stops.mode == CustomGCode::MultiExtruder && has([](CustomGCode::Type t) { return t == CustomGCode::ToolChange; }))
+            warnings.push_back("Changes to another slot at a layer are left out, as the plate prints with several slots already.");
         result["warnings"] = warnings;
 
         m_print.store(&print);

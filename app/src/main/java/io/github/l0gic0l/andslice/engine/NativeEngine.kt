@@ -83,6 +83,10 @@ object NativeEngine {
      */
     external fun addCalibration(shape: String, sections: Int, sectionHeight: Double, heights: DoubleArray, gcodes: Array<String>): String
 
+    // Pauses and filament changes at a layer; see LayerStop
+    external fun setLayerStops(heights: DoubleArray, types: Array<String>, extruders: IntArray, colors: Array<String>)
+    external fun layerStopsJson(): String
+
     // Undo
     /** Remembers the plate before a change, for [undo]; forgets what was undone. */
     external fun pushUndo()

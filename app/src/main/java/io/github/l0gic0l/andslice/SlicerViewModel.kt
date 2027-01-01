@@ -14,6 +14,8 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.l0gic0l.andslice.engine.LayerStop
+import io.github.l0gic0l.andslice.engine.LayerStops
 import io.github.l0gic0l.andslice.engine.NativeEngine
 import io.github.l0gic0l.andslice.engine.ObjectSettings
 import io.github.l0gic0l.andslice.engine.OptionDefs
@@ -25,6 +27,7 @@ import io.github.l0gic0l.andslice.engine.PresetLists
 import io.github.l0gic0l.andslice.engine.PresetType
 import io.github.l0gic0l.andslice.engine.PreviewInfo
 import io.github.l0gic0l.andslice.engine.SliceResult
+import io.github.l0gic0l.andslice.engine.StopType
 import io.github.l0gic0l.andslice.engine.VIEW_TYPE_TOOL
 import io.github.l0gic0l.andslice.octoprint.FilamentSlot
 import io.github.l0gic0l.andslice.octoprint.FilamentSlots
@@ -471,8 +474,13 @@ class SlicerViewModel(app: Application) : AndroidViewModel(app) {
         get() = when {
             objects.isEmpty() -> emptySet()
             objects.any { it.painted } -> (1..extruderCount).toSet()
-            else -> objects.flatMap { it.extruders }.map { it.coerceIn(1, extruderCount) }.toSet() + supportExtruders()
+            else -> objects.flatMap { it.extruders }.map { it.coerceIn(1, extruderCount) }.toSet() + supportExtruders() + stopExtruders()
         }
+
+    /** Slots the print goes on with at a layer. */
+    private fun stopExtruders(): Set<Int> =
+        if (!canStopAtLayers || !layerStops.oneExtruder) emptySet()
+        else layerStops.stops.filter { it.type == StopType.SLOT && it.slot <= extruderCount }.map { it.slot }.toSet()
 
     /** Slots the supports are set to print with; 0 (the filament loaded at each layer) adds none. */
     private fun supportExtruders(): Set<Int> =
@@ -846,12 +854,14 @@ class SlicerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun refreshObjects() {
+        val stops = LayerStops.parse(NativeEngine.layerStopsJson())
         val objs = PlateObject.parseList(NativeEngine.objectsJson())
         val history = JSONObject(NativeEngine.undoStateJson())
         // Placing new objects and arranging move the wipe tower along with them.
         val tower = NativeEngine.wipeTowerPosition()
         withContext(Dispatchers.Main) {
             objects = objs
+            layerStops = stops
             canUndo = history.optBoolean("can_undo")
             canRedo = history.optBoolean("can_redo")
             if (wipeTowerVisible) {
@@ -1410,6 +1420,35 @@ class SlicerViewModel(app: Application) : AndroidViewModel(app) {
         block()
     }
 
+    // ------------------------------------------------------------------ stops at a layer
+
+    /** Pauses and filament changes of the plate; the next slice prints them. */
+    var layerStops by mutableStateOf(LayerStops()); private set
+
+    /** Objects printed one after the other have no layers in common to stop at. */
+    val canStopAtLayers: Boolean
+        get() = value("complete_objects") != "1"
+
+    /** Adds a stop before the layer at [z], in place of one that is there. */
+    fun addLayerStop(z: Double, type: StopType, slot: Int = 1) {
+        val color = when (type) {
+            StopType.SLOT -> slotColors.getOrElse(slot - 1) { "#808080" }
+            StopType.FILAMENT -> STOP_COLORS[layerStops.stops.count { it.type == StopType.FILAMENT } % STOP_COLORS.size]
+            StopType.PAUSE -> "#808080"
+        }
+        setLayerStops(layerStops.with(LayerStop(z, type, slot, color)))
+    }
+
+    fun removeLayerStop(stop: LayerStop) = setLayerStops(layerStops.without(stop.z))
+
+    private fun setLayerStops(stops: List<LayerStop>) = plateChange {
+        NativeEngine.setLayerStops(
+            stops.map { it.z }.toDoubleArray(), stops.map { it.type.id }.toTypedArray(),
+            stops.map { it.slot }.toIntArray(), stops.map { it.color }.toTypedArray(),
+        )
+        refreshObjects()
+    }
+
     // ------------------------------------------------------------------ slicing
 
     /** Slices the plate; with [openPreview] the preview opens when it is done. */
@@ -1541,6 +1580,8 @@ class SlicerViewModel(app: Application) : AndroidViewModel(app) {
         const val CUSTOM_PRINT = "0.20mm Standard @Custom"
         const val CUSTOM_FILAMENT = "Generic PLA @Template"
         private const val TAG = "AndSlice"
+        /** Filaments loaded by hand have no color of their own; these tell them apart in the preview. */
+        private val STOP_COLORS = listOf("#1E88E5", "#F4511E", "#43A047", "#8E24AA", "#FDD835")
         private const val AUTOSAVE_DELAY_MS = 2_000L
         /** Keys behind the quick settings bar, kept when the print profile changes. */
         /** Filament slot of the supports and of their interface layers, 1-based; 0 is the slot loaded at the layer. */

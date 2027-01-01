@@ -5,6 +5,7 @@ something turns out to be slow, ugly or wrong on a real phone or printer.
 
 ## Done
 
+- **0.7.0** Pause, change the filament or go on with another slot at a layer, chosen in the preview.
 - **0.6.0** PrusaLink: send prints to Prusa's own printers and follow them.
 - **0.5.0** Skip an object of a running print (Klipper). Spools with what is left on each, and a warning when one will not
   last for a print.
@@ -12,11 +13,10 @@ something turns out to be slow, ugly or wrong on a real phone or printer.
 
 ## Next
 
-- Pause or change the filament at a layer, chosen in the preview.
+- Keep plates as projects: a list with pictures, to open and print again.
 
 ## Later
 
-- Keep plates as projects: a list with pictures, to open and print again.
 - Text on a model, raised or sunk.
 - Printers on the plate side by side: one print sent to several of them.
 - Sixteen colors with more than one ACE Pro.

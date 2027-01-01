@@ -70,6 +70,13 @@ class FakeEngine {
 
     @Implementation protected fun wipeTowerPosition(): FloatArray = floatArrayOf(0f, 0f)
 
+    @Implementation
+    protected fun setLayerStops(heights: DoubleArray, types: Array<String>, extruders: IntArray, colors: Array<String>) {
+        stops = JSONArray(heights.indices.map { i -> JSONObject().put("z", heights[i]).put("type", types[i]).put("extruder", extruders[i]).put("color", colors[i]) }).toString()
+    }
+
+    @Implementation protected fun layerStopsJson(): String = """{"stops":$stops,"one_extruder":${plate.size < 2}}"""
+
     @Implementation protected fun undoStateJson(): String = JSONObject().put("can_undo", plate.isNotEmpty()).toString()
 
     @Implementation protected fun checkPlate(overhangAngle: Float, supports: Boolean, autoSupports: Boolean): String = "[]"
@@ -100,6 +107,9 @@ class FakeEngine {
 
         /** The names of the objects on the plate. */
         @Volatile var plate = emptyList<String>()
+
+        /** The stops at layers, as the engine gives them. */
+        @Volatile var stops = "[]"
 
         val PREVIEW = """{"loaded":true,"layers":240,"time":5040,"view_type":0,"roles":[
             {"id":1,"color":"#FFE64D","used":true,"time":900},{"id":2,"color":"#FF7D38","used":true,"time":1300},

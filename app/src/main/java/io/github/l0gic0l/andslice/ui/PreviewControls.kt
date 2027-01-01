@@ -114,6 +114,7 @@ fun PreviewOverlay(vm: SlicerViewModel, modifier: Modifier = Modifier) {
         Column(Modifier.align(Alignment.TopStart).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ViewTypePicker(vm)
             Legend(vm)
+            LayerStopList(vm, zs)
         }
 
         if (count > 1) {
@@ -124,8 +125,10 @@ fun PreviewOverlay(vm: SlicerViewModel, modifier: Modifier = Modifier) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 LayerLabel(range.last, zs, vm.result?.layerTimes?.getOrNull(range.last))
+                LayerStopButton(vm, range.last, zs)
                 Box(Modifier.weight(1f)) {
                     FilamentChangeMarks(vm, count, Modifier.matchParentSize())
+                    LayerStopMarks(vm, zs, Modifier.matchParentSize())
                     RangeSlider(
                         value = range.first.toFloat()..range.last.toFloat(),
                         onValueChange = { v -> vm.changeLayerRange(v.start.roundToInt()..v.endInclusive.roundToInt()) },

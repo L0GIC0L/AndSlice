@@ -19,6 +19,7 @@
 // not connected; --cut OBJECT=HEIGHT cuts across at HEIGHT mm, turning the upper part onto its cut face.
 // --calibration SHAPE:SECTIONS:HEIGHT[:Z=GCODE]... puts a calibration object on the plate, with G-code
 // at heights, e.g. temperature_tower:4:8:8.2=M104 S215:16.2=M104 S210.
+// --stop Z:TYPE[:EXTRUDER] pauses, or changes the filament, at a height; TYPE is pause, filament or slot.
 // --undo-check deletes the first object, undoes and redoes that, and paints and undoes the painting,
 // printing the plate after each step; the slice then has the first object back.
 // --adaptive OBJECT=Q gives the object variable layer heights at PrusaSlicer's quality/speed factor Q (0..1).
@@ -64,6 +65,7 @@ int main(int argc, char** argv)
     std::vector<std::pair<int, std::string>> paints, object_sets, ranges;
     std::vector<std::pair<int, float>> adaptive;
     std::vector<std::pair<std::string, std::pair<int, std::string>>> edits;
+    std::vector<andslice::LayerStop> stops;
     std::vector<std::string> models;
     bool list = false, undo_check = false, check = false;
 
@@ -115,6 +117,14 @@ int main(int argc, char** argv)
         else if (a == "--undo-check") undo_check = true;
         else if (a == "--check")    check = true;
         else if (a == "--calibration") calibration = next();
+        else if (a == "--stop") {
+            std::vector<std::string> fields;
+            const std::string spec = next();
+            boost::split(fields, spec, boost::is_any_of(":"));
+            if (fields.size() < 2)
+                return usage();
+            stops.push_back({ std::stod(fields[0]), fields[1], fields.size() > 2 ? std::stoi(fields[2]) : 1, "#FF0000" });
+        }
         else if (a == "--set") {
             const std::string kv = next();
             const size_t eq = kv.find('=');
@@ -308,6 +318,10 @@ int main(int argc, char** argv)
         }
         if (!object_sets.empty() || !ranges.empty())
             std::cout << "object settings: " << engine.object_settings_json(object_id(0)).substr(0, 300) << "\n";
+        if (!stops.empty()) {
+            engine.set_layer_stops(stops);
+            std::cout << "stops: " << engine.layer_stops_json() << "\n";
+        }
         std::cout << "plate: " << engine.objects_json() << "\n";
 
         andslice::SliceRequest req{ printer, print, filaments, overrides, output };

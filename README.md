@@ -71,6 +71,9 @@ Android 12+ and light and dark themes.
   temperature and flow views
 - Print time, filament length, weight and cost estimates; the time of each layer beside the layer slider,
   marks on the slider where the filaments change, and the weight each ACE slot prints in the filament view
+- **Stops at a layer**, set with the button under the layer number in the preview: pause to drop in a magnet or a
+  nut, change the filament by hand, or go on with another slot. On Klipper printers a pause is `PAUSE`, unless the
+  printer profile has a command of its own
 - Thumbnails embedded in the G-code for the printer's screen
 - Save the G-code anywhere (USB stick through OTG, Downloads, cloud drives) or share it to another app
 - **OctoPrint and Moonraker:** upload G-code or upload and start the print, then watch temperatures and
@@ -232,6 +235,7 @@ Repeat the two native steps with `x86_64` for emulator builds.
   `--range 0:10-20:layer_height=0.1` set variable layer height, object settings and height ranges;
   `--mirror 0=x`, `--split 0=objects` and `--cut 0=12` mirror, split and cut;
   `--calibration temperature_tower:6:8:0.4=M104 S220:8.2=M104 S215` places a test print with G-code at heights.
+  `--stop 5:pause`, `--stop 5:filament` and `--stop 5:slot:2` stop before the layer at 5 mm.
   `--check` prints the printability check, and `--fix 0=repair`, `--fix 0=orient` or `--fix 0=fit` applies a fix.
 
 ### Releasing

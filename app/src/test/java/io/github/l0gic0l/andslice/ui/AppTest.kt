@@ -33,12 +33,14 @@ import io.github.l0gic0l.andslice.data.ThemeMode
 import io.github.l0gic0l.andslice.data.UiPrefs
 import io.github.l0gic0l.andslice.octoprint.FakeHttpServer
 import io.github.l0gic0l.andslice.octoprint.FakePrusaLink
+import io.github.l0gic0l.andslice.prepareNativeRuntime
 import io.github.l0gic0l.andslice.ui.adaptive.Fold
 import io.github.l0gic0l.andslice.ui.theme.AppLook
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,6 +57,9 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp-xhdpi")
 class AppTest {
+    @Before
+    fun prepare() = prepareNativeRuntime()
+
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val server = FakeHttpServer { r ->

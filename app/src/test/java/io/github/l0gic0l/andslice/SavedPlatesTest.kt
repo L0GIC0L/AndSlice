@@ -11,10 +11,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.io.IOException
+import org.junit.Before
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class SavedPlatesTest {
+    @Before
+    fun prepare() = prepareNativeRuntime()
+
     @get:Rule val folder = TemporaryFolder()
 
     @Test

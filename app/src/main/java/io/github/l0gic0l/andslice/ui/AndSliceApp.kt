@@ -49,6 +49,8 @@ import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FolderOpen
@@ -130,7 +132,7 @@ import io.github.l0gic0l.andslice.ui.theme.corner
 
 /** The [tab] ones share the navigation bar; the others take the whole window. */
 private enum class Screen(val tab: Boolean = false) {
-    Slicer(true), Settings(true), Printer(true), AddPrinter, Preferences(true), Browser, PrinterWeb, Calibration
+    Slicer(true), Settings(true), Printer(true), AddPrinter, Preferences(true), Browser, PrinterWeb, Calibration, Plates
 }
 
 /** Top-level destinations: a navigation bar on phones, a rail on tablets and foldables. */
@@ -258,6 +260,13 @@ fun AndSliceApp(vm: SlicerViewModel, printer: PrinterViewModel, prefs: Preferenc
                     BackHandler { screen = Screen.Slicer }
                     CalibrationScreen(vm, calibration, snackbar, onBack = { screen = Screen.Slicer })
                 }
+                Screen.Plates -> {
+                    BackHandler { screen = Screen.Slicer }
+                    PlatesScreen(vm, snackbar, onBack = { screen = Screen.Slicer }) { plate, slice ->
+                        screen = Screen.Slicer
+                        vm.openPlate(context, plate, slice)
+                    }
+                }
                 Screen.PrinterWeb -> {
                     LaunchedEffect(printer.activeId) { printer.findWebInterface() }
                     PrinterWebScreen(printer.webUrl, printer.webError, printer.apiKey, onClose = { screen = Screen.Printer })
@@ -316,6 +325,7 @@ fun AndSliceApp(vm: SlicerViewModel, printer: PrinterViewModel, prefs: Preferenc
                                             onAddPrinter = { screen = Screen.AddPrinter },
                                             onFindModels = { screen = Screen.Browser },
                                             onCalibrate = { screen = Screen.Calibration },
+                                            onOpenPlates = { screen = Screen.Plates },
                                         )
                                     }
                                 }
@@ -388,10 +398,12 @@ private fun SlicerScreen(
     onAddPrinter: () -> Unit,
     onFindModels: () -> Unit,
     onCalibrate: () -> Unit,
+    onOpenPlates: () -> Unit,
 ) {
     val context = LocalContext.current
     var showAbout by remember { mutableStateOf(false) }
     var showCheck by remember { mutableStateOf(false) }
+    var keeping by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     val openModels = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         vm.importModels(context, uris)
@@ -441,6 +453,17 @@ private fun SlicerScreen(
                         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More options") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             if (!preview) {
+                                DropdownMenuItem(
+                                    text = { Text("Saved plates") },
+                                    leadingIcon = { Icon(Icons.Default.Bookmarks, null) },
+                                    onClick = { menu = false; onOpenPlates() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Keep this plate…") },
+                                    leadingIcon = { Icon(Icons.Default.BookmarkAdd, null) },
+                                    enabled = vm.objects.isNotEmpty(),
+                                    onClick = { menu = false; keeping = true },
+                                )
                                 DropdownMenuItem(
                                     text = { Text("Open project…") },
                                     leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
@@ -537,7 +560,7 @@ private fun SlicerScreen(
                         enter = scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec(), 0.8f) + fadeIn(),
                         exit = scaleOut(targetScale = 0.8f) + fadeOut(),
                     ) {
-                        EmptyPlate(onImport = { openModels.launch(arrayOf("*/*")) }, onFind = onFindModels)
+                        EmptyPlate(onImport = { openModels.launch(arrayOf("*/*")) }, onFind = onFindModels, onPlates = onOpenPlates.takeIf { vm.plates.all.isNotEmpty() })
                     }
                     if (vm.paintMode == null && !vm.transformOpen && !vm.objectSettingsOpen && !vm.cutOpen) {
                         PrintIssuesChip(vm, onOpen = { showCheck = true }, Modifier.align(Alignment.BottomStart).padding(12.dp))
@@ -586,6 +609,7 @@ private fun SlicerScreen(
     if (vm.slicing) SlicingDialog(vm)
     if (showAbout) AboutDialog(onDismiss = { showAbout = false })
     if (showCheck) PrintCheckSheet(vm, onDismiss = { showCheck = false })
+    if (keeping) KeepPlateDialog(vm, onDismiss = { keeping = false })
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
@@ -670,7 +694,7 @@ private fun SliceButton(vm: SlicerViewModel, openPreview: Boolean) {
 }
 
 @Composable
-private fun EmptyPlate(onImport: () -> Unit, onFind: () -> Unit) {
+private fun EmptyPlate(onImport: () -> Unit, onFind: () -> Unit, onPlates: (() -> Unit)?) {
     Surface(Modifier.padding(32.dp).widthIn(max = 400.dp), shape = corner(32.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         EmptyNotice(Icons.Default.ViewInAr, "The plate is empty", "Import an STL, 3MF or OBJ file, or open one with AndSlice from your file manager.") {
             Button(onClick = onImport, modifier = Modifier.fillMaxWidth().height(48.dp)) {
@@ -682,6 +706,13 @@ private fun EmptyPlate(onImport: () -> Unit, onFind: () -> Unit) {
                 Icon(Icons.Default.TravelExplore, null, Modifier.size(18.dp))
                 Spacer(Modifier.size(8.dp))
                 Text("Find models online")
+            }
+            if (onPlates != null) {
+                TextButton(onClick = onPlates, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Bookmarks, null, Modifier.size(18.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text("Saved plates")
+                }
             }
         }
     }

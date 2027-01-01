@@ -1,0 +1,1 @@
+Saved plates. Choose "Keep this plate" in the menu of the plate, and it stays in the app with its objects, painting, settings and a picture. Open it from the list of saved plates whenever you need it again, or have it sliced straight away. Undo brings back what was on the plate before.

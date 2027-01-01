@@ -1,6 +1,7 @@
 package io.github.l0gic0l.andslice
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -67,6 +68,10 @@ class SlicerViewModel(app: Application) : AndroidViewModel(app) {
     /** The plate of the last session, saved a moment after every change. */
     private val autosaveFile = File(app.filesDir, "plate/plate.3mf")
     private var autosaveJob: Job? = null
+    /** The plates kept to be printed again. Outside Android's backup, which takes nothing at all once an app has more than 25 MB. */
+    val plates = SavedPlates(File(app.noBackupFilesDir, "plates"))
+    /** Copies what the 3D view shows; set while there is one. */
+    var pictureOfPlate: (suspend () -> Bitmap?)? = null
     /** Project files are written one at a time. */
     private val projectThread = Dispatchers.IO.limitedParallelism(1)
 
@@ -162,6 +167,7 @@ class SlicerViewModel(app: Application) : AndroidViewModel(app) {
         NativeEngine.setPrinter(p)
         val cfg = loadConfig(p, pr, fi)
         val colors = slotColorsFor(lists.extruders, savedColors, cfg)
+        plates.load()
         val plate = restorePlate()
         val tower = NativeEngine.wipeTowerPosition()
 
@@ -253,6 +259,7 @@ class SlicerViewModel(app: Application) : AndroidViewModel(app) {
             slotColors = colors
             config = cfg
             objects = objs
+            if (objs.isEmpty()) openPlate = null
             if (bedChanged) resetWipeTowerPosition()
             dropOverrides(PresetType.Printer)
             settingsChanged()
@@ -747,12 +754,45 @@ class SlicerViewModel(app: Application) : AndroidViewModel(app) {
         withContext(Dispatchers.Main) { message = "Project saved." }
     }
 
+    /** The name of the saved plate that is on the plate, or null. */
+    private var openPlate by mutableStateOf<String?>(null)
+
+    /** The name to keep the plate under, unless the user has a better one. */
+    val plateName: String
+        get() = openPlate ?: projectName.removeSuffix(".3mf")
+
+    /** Keeps the plate with its settings and a picture, in place of a saved one of that name. */
+    fun keepPlate(name: String) = launchEngine("Saving plate…", projectThread) {
+        val picture = withContext(Dispatchers.Main) { pictureOfPlate?.invoke() }
+        plates.save(name, printer, objects.size, picture) { saveProjectTo(it) }
+        withContext(Dispatchers.Main) {
+            openPlate = name.trim()
+            message = "${name.trim()} is under Saved plates."
+        }
+    }
+
+    /** Puts a saved plate on the plate in place of what is there, and slices it when [slice] says so. */
+    fun openPlate(context: Context, plate: SavedPlate, slice: Boolean) = launchEngine("Opening plate…") {
+        openProjectFile(plate.project, plate.name)
+        withContext(Dispatchers.Main) {
+            openPlate = plate.name
+            if (slice) slice(context)
+        }
+    }
+
+    fun renamePlate(plate: SavedPlate, name: String) = launchEngine(dispatcher = projectThread) {
+        plates.rename(plate, name)
+        withContext(Dispatchers.Main) { if (openPlate == plate.name) openPlate = name.trim() }
+    }
+
+    fun deletePlate(plate: SavedPlate) = launchEngine(dispatcher = projectThread) { plates.delete(plate) }
+
     /** Replaces the plate with a 3MF project; its settings come along when it is for this printer. */
     fun openProject(context: Context, uri: Uri) = launchEngine("Opening project…") {
         openProjectFile(copyToCache(context, uri))
     }
 
-    private suspend fun openProjectFile(file: File) {
+    private suspend fun openProjectFile(file: File, name: String = file.nameWithoutExtension) {
         NativeEngine.pushUndo()
         val json = JSONObject(NativeEngine.openProject(file.absolutePath))
         NativeEngine.clearPreview()
@@ -761,9 +801,9 @@ class SlicerViewModel(app: Application) : AndroidViewModel(app) {
             mode = ViewMode.Plate
             transformOpen = false
             layFaceMode = false
+            openPlate = null
         }
         val project = json.optJSONObject("config")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }
-        val name = file.nameWithoutExtension
         if (project != null) applyProjectSettings(project, name) else withContext(Dispatchers.Main) { message = "Opened $name." }
         refreshObjects()
     }

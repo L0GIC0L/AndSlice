@@ -2,11 +2,14 @@ package io.github.l0gic0l.andslice.ui.scene
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Rect
 import android.opengl.GLSurfaceView
 import android.os.Handler
 import android.os.Looper
 import android.view.GestureDetector
 import android.view.MotionEvent
+import android.view.PixelCopy
 import android.view.ScaleGestureDetector
 import io.github.l0gic0l.andslice.engine.NativeEngine
 import io.github.l0gic0l.andslice.engine.PaintBrush
@@ -16,6 +19,9 @@ import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.egl.EGLDisplay
 import javax.microedition.khronos.opengles.GL10
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** What the 3D view needs from the app state, and what it reports back. */
 interface SceneCallbacks {
@@ -123,6 +129,29 @@ class SceneView(
         }
     }
 
+    /** The middle of what the view shows, as a square picture, or null when there is nothing to copy. */
+    suspend fun picture(): Bitmap? {
+        if (width <= 0 || height <= 0 || !holder.surface.isValid) return null
+        val frame = holder.surfaceFrame
+        val side = minOf(frame.width(), frame.height())
+        val left = (frame.width() - side) / 2
+        val top = (frame.height() - side) / 2
+        val picture = Bitmap.createBitmap(PICTURE_SIZE, PICTURE_SIZE, Bitmap.Config.ARGB_8888)
+        return withTimeoutOrNull(1_000) {
+            suspendCancellableCoroutine { done ->
+                try {
+                    PixelCopy.request(
+                        this@SceneView, Rect(left, top, left + side, top + side), picture,
+                        { result -> done.resume(picture.takeIf { result == PixelCopy.SUCCESS }) }, mainHandler,
+                    )
+                } catch (_: IllegalArgumentException) {
+                    // The surface went away meanwhile.
+                    done.resume(null)
+                }
+            }
+        }
+    }
+
     fun publishCamera() {
         camera.update()
         matrices = camera.view.copyOf() to camera.projection.copyOf()
@@ -140,6 +169,7 @@ class SceneView(
         /** Toolpaths as their camera-facing side while a finger is on the view, a quarter of the vertices. */
         const val DETAIL_SIMPLE_WHILE_MOVING = 1
         const val DETAIL_SIMPLE = 2
+        private const val PICTURE_SIZE = 512
     }
 
     // Latest layer range and move fraction. The GL thread applies them once per frame, as every change

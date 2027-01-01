@@ -1,6 +1,7 @@
 package io.github.l0gic0l.andslice.ui
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
@@ -28,11 +29,13 @@ import io.github.l0gic0l.andslice.engine.LayerStops
 import io.github.l0gic0l.andslice.engine.PreviewInfo
 import io.github.l0gic0l.andslice.engine.StopType
 import io.github.l0gic0l.andslice.octoprint.FakeHttpServer
+import io.github.l0gic0l.andslice.prepareNativeRuntime
 import io.github.l0gic0l.andslice.ui.theme.AppLook
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,6 +49,9 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h797dp-xhdpi", shadows = [FakeEngine::class])
 class WholeAppTest {
+    @Before
+    fun prepare() = prepareNativeRuntime()
+
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val server = FakeHttpServer { r ->
@@ -239,6 +245,52 @@ class WholeAppTest {
         } finally {
             klipper.close()
         }
+    }
+
+    @Test
+    fun aPlateIsKeptAndOpenedAgain() {
+        open()
+        addModels()
+        // The name is asked for in a dialog, whose text field never comes to rest under Robolectric.
+        assertEquals("3DBenchy", vm.plateName)
+        // Robolectric has no 3D view to copy.
+        vm.pictureOfPlate = {
+            val colors = intArrayOf(0xFF80CBC4.toInt(), 0xFF004D40.toInt())
+            Bitmap.createBitmap(IntArray(64 * 64) { colors[(it / 64 / 16 + it % 64 / 16) % 2] }, 64, 64, Bitmap.Config.ARGB_8888)
+        }
+        vm.keepPlate("Benchy and bracket ")
+        until { vm.plates.all.size == 1 && vm.busyMessage == null }
+        vm.pictureOfPlate = { null }
+        vm.keepPlate("Second")
+        until { vm.plates.all.size == 2 && vm.busyMessage == null }
+        assertEquals("Second", vm.plateName)
+        vm.renamePlate(vm.plates.named("second")!!, "Only for the picture")
+        until { vm.plates.named("Only for the picture") != null }
+
+        vm.clearPlate()
+        until { vm.objects.isEmpty() && vm.busyMessage == null }
+        picture("plates-empty")
+        compose.onNodeWithText("Saved plates").performClick()
+        compose.waitForIdle()
+        picture("plates")
+        compose.onNodeWithContentDescription("Options of Only for the picture").performClick()
+        compose.waitForIdle()
+        picture("plates-menu")
+        compose.onNodeWithText("Delete…").performClick()
+        compose.waitForIdle()
+        assertEquals(2, vm.plates.all.size)
+        compose.onNodeWithText("Delete").performClick()
+        until { vm.plates.all.size == 1 }
+
+        // Opened and sliced in one go, ready to be sent.
+        compose.onNodeWithContentDescription("Options of Benchy and bracket").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Open and slice").performClick()
+        until { vm.result != null && !vm.slicing }
+        assertEquals(listOf("3DBenchy", "Bracket"), vm.objects.map { it.name })
+        assertEquals("Benchy and bracket", vm.plateName)
+        // Still there after the next start.
+        assertEquals(listOf("Benchy and bracket"), SlicerViewModel(compose.activity.application).run { plates.load(); plates.all.map { it.name } })
     }
 
     @Test

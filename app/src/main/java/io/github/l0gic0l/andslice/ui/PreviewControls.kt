@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
@@ -32,6 +35,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
@@ -43,6 +47,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -50,7 +55,9 @@ import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +71,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
@@ -346,25 +354,42 @@ private fun Stat(icon: ImageVector, label: String, value: String) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SendToPrinterSheet(vm: SlicerViewModel, printer: PrinterViewModel, file: File, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+    val twins = printer.twins
+    var chosen by remember { mutableStateOf(setOf(printer.activeId)) }
+    LaunchedEffect(Unit) { printer.checkTwins() }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
             Text("Send to printer", style = MaterialTheme.typography.titleLarge)
             ListItem(
                 headlineContent = { Text(file.name) },
-                supportingContent = { Text(printer.url) },
+                supportingContent = { Text(if (twins.isEmpty()) printer.url else "${twins.size + 1} of your printers can print this") },
                 leadingContent = { Icon(Icons.Default.CloudUpload, null) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             )
+            if (twins.isNotEmpty()) {
+                for (target in listOfNotNull(printer.active) + twins) {
+                    val own = target.id == printer.activeId
+                    val state = printer.twinStates[target.id]
+                    val free = own || state?.free == true
+                    PrinterChoice(target.name, if (own) "The printer in use" else state?.text ?: "Asking…", target.id in chosen && free, free) {
+                        chosen = if (it) chosen + target.id else chosen - target.id
+                    }
+                }
+            }
+            val to = chosen.filterTo(HashSet()) { it == printer.activeId || printer.twinStates[it]?.free == true }
             Spacer(Modifier.size(8.dp))
             Button(
-                onClick = { printer.upload(file, print = true, onSent = vm::countPrint); onDismiss() },
+                onClick = { printer.upload(file, print = true, to = to, onSent = vm::countPrint); onDismiss() },
+                enabled = to.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Default.Print, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Upload and print")
+                Text(if (to.size > 1) "Upload and print on ${to.size} printers" else "Upload and print")
             }
             OutlinedButton(
-                onClick = { printer.upload(file, print = false); onDismiss() },
+                onClick = { printer.upload(file, print = false, to = to); onDismiss() },
+                enabled = to.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Default.CloudUpload, null, Modifier.size(18.dp))
@@ -372,11 +397,25 @@ private fun SendToPrinterSheet(vm: SlicerViewModel, printer: PrinterViewModel, f
                 Text("Upload only")
             }
             Text(
-                "Make sure the bed is clear before starting a print remotely.",
+                if (to.size > 1) "Make sure every bed is clear, and that each printer has the same filament loaded." else "Make sure the bed is clear before starting a print remotely.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 12.dp),
             )
+        }
+    }
+}
+
+@Composable
+private fun PrinterChoice(name: String, state: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(checked, enabled, Role.Checkbox, onValueChange = onChange).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Checkbox(checked, onCheckedChange = null, enabled = enabled)
+        Column {
+            Text(name, style = MaterialTheme.typography.bodyLarge, color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(state, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

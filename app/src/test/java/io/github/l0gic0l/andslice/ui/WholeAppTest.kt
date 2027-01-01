@@ -33,6 +33,7 @@ import io.github.l0gic0l.andslice.engine.PreviewInfo
 import io.github.l0gic0l.andslice.engine.StopType
 import io.github.l0gic0l.andslice.octoprint.FakeHttpServer
 import io.github.l0gic0l.andslice.prepareNativeRuntime
+import io.github.l0gic0l.andslice.printers.SavedPrinter
 import io.github.l0gic0l.andslice.ui.theme.AppLook
 import java.io.File
 import org.junit.After
@@ -334,6 +335,51 @@ class WholeAppTest {
         assertEquals("Benchy and bracket", vm.plateName)
         // Still there after the next start.
         assertEquals(listOf("Benchy and bracket"), SlicerViewModel(compose.activity.application).run { plates.load(); plates.all.map { it.name } })
+    }
+
+    private fun octoPrint(printing: Boolean, takes: Boolean = true) = FakeHttpServer { r ->
+        when (r.path) {
+            "/api/version" -> 200 to """{"api":"0.1","server":"1.10.2","text":"OctoPrint 1.10.2"}"""
+            "/api/printer" -> 200 to """{"temperature":{},"state":{"text":"${if (printing) "Printing" else "Operational"}","flags":{"printing":$printing,"paused":false,"ready":${!printing},"operational":true}}}"""
+            "/api/job" -> 200 to """{"job":{"file":{}},"progress":{},"state":"Operational"}"""
+            "/api/files/local" -> if (takes) 201 to """{"done":true}""" else 507 to ""
+            else -> 404 to ""
+        }
+    }
+
+    @Test
+    fun onePrintGoesToSeveralPrinters() {
+        val servers = listOf(octoPrint(false), octoPrint(false), octoPrint(true), octoPrint(false, takes = false))
+        try {
+            open()
+            printer.saveConnection(servers[0].url, "secret")
+            val first = printer.active!!
+            listOf("Left", "Busy", "Full").forEachIndexed { i, name -> printer.addPrinter(SavedPrinter(name = name, preset = first.preset, url = servers[i + 1].url)) }
+            printer.addPrinter(SavedPrinter(name = "Another kind", preset = "Something else", url = servers[1].url))
+            printer.setActive(first.id)
+            addModels()
+            vm.select(-1)
+            tab("Preview")
+            until { vm.result != null && !vm.slicing }
+            compose.onNodeWithText("Print").performClick()
+            until { printer.twinStates.size == 3 }
+            compose.onNodeWithText("Another kind").assertDoesNotExist()
+            // One that prints is not to be had.
+            compose.onNodeWithText("Busy").performClick()
+            compose.onNodeWithText("Left").performClick()
+            compose.onNodeWithText("Full").performClick()
+            compose.waitForIdle()
+            picture("send-to-several")
+            compose.onNodeWithText("Upload and print on 3 printers").performClick()
+            until { printer.uploadProgress == null && printer.message != null }
+            val sent = servers.map { s -> synchronized(s.requests) { s.requests.filter { it.path == "/api/files/local" && it.method == "POST" } } }
+            assertEquals(listOf(1, 1, 0, 1), sent.map { it.size })
+            assertTrue(sent[1].single().body.contains("name=\"print\""))
+            val message = printer.message!!
+            assertTrue(message, message.contains("to ${first.name} and Left and started the prints. Full: "))
+        } finally {
+            servers.forEach { it.close() }
+        }
     }
 
     @Test

@@ -1,0 +1,1 @@
+One print for several printers. With more than one printer of the same profile saved and connected, Print now lists them with what each is doing: tick those that are free, and the file goes to all of them, one after the other. If one fails, the others still get it, and the app says which one it was.
